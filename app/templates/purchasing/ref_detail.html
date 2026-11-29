@@ -4,14 +4,11 @@
 {% block content %}
 <div class="page-head no-print">
   <h1>Replenishment {{ ref.ref_no }}</h1>
-  {{ m.status(ref.status) }}
 </div>
 {{ m.stepper(flow) }}
 {% if current_role == 'owner' and ref.status == 'pending_owner' %}
 <form method="post" class="card decision no-print">
   <h2 style="margin-top:0">Your decision</h2>
-  <p class="muted">Approving signs this REF with your signature and lets the warehouse manager ask suppliers for prices.
-    Nothing is ordered yet: you choose the supplier later, once the prices are in.</p>
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Requested items</th><th class="num">Qty</th></tr></thead>
     <tbody>
@@ -21,13 +18,13 @@
   </table></div>
   {% if ref.remarks %}<p><strong>Warehouse remarks:</strong> {{ ref.remarks }}</p>{% endif %}
   <div class="grid">
-    {{ m.field('Remarks', 'remarks', 'textarea', value='', col=2, help='Optional when approving. Required when rejecting.') }}
+    {{ m.field('Remarks', 'remarks', 'textarea', value='', col=2, help='Required when rejecting.') }}
   </div>
-  {{ m.signing_box('Approving signs the REF with your signature. Rejecting cancels it and signs nothing.') }}
+  {{ m.signing_box('Approving signs the REF.') }}
   <div class="actions">
     <span class="spacer"></span>
     <button type="submit" name="action" value="reject_ref" class="btn danger">Reject</button>
-    <button type="submit" name="action" value="approve_ref" class="btn primary">{{ m.icon('pen') }}Approve &amp; sign</button>
+    <button type="submit" name="action" value="approve_ref" class="btn primary">Approve &amp; sign</button>
   </div>
 </form>
 {% endif %}
@@ -69,7 +66,6 @@
 {% endfor %}
 </tbody>
 </table></div>
-{% if ref.partly_ordered %}<p class="note">Some items are still open.</p>{% endif %}
 
 <h2>RFQs and quotations</h2>
 {% import 'purchasing/_rfq_replies.html' as rr %}
@@ -103,17 +99,8 @@
 </table></div>
 {% endif %}
 </div>
-<details class="card no-print" open><summary>Form details</summary>
-<dl class="info">
-  <div><dt>REF no.</dt><dd>{{ ref.ref_no }}</dd></div>
-  <div><dt>Date</dt><dd>{{ ((ref.submitted_at or ref.created_at)|string)[:10] }}</dd></div>
-  <div><dt>Warehouse</dt><dd>{{ ref.warehouse }} &mdash; {{ ref.warehouse_name }}</dd></div>
-  <div><dt>Created by</dt><dd>{{ ref.created_by_name }}</dd></div>
-  <div><dt>Status</dt><dd>{{ m.status(ref.status) }}</dd></div>
-  {% if ref.remarks %}<div><dt>Remarks</dt><dd>{{ ref.remarks }}</dd></div>{% endif %}
-  {% if ref.cancel_reason %}<div><dt>Cancelled because</dt><dd>{{ ref.cancel_reason }}</dd></div>{% endif %}
-</dl>
-<h2>Lifecycle</h2>
+<details class="card no-print" open><summary>History</summary>
+{% if ref.cancel_reason %}<p>Cancelled because: {{ ref.cancel_reason }}</p>{% endif %}
 <ul class="timeline">
   {% for e in load_lifecycle('REF', ref.id) %}
   <li><span class="when">{{ e.when }}</span><span class="what">{{ e.what }}</span><span class="who">{{ e.who }}</span></li>
@@ -130,22 +117,22 @@
   {% set wm = current_role == 'warehouse_manager' %}
   {% set open_stage = ref.status in ['submitted', 'rfq_sent'] %}
   {% if wm and open_stage and ref.rfq and ref.has_open %}
-  <a class="btn secondary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">{{ m.icon('users') }}Ask more suppliers</a>
+  <a class="btn secondary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">Ask more suppliers</a>
   {% endif %}
   {% if wm and open_stage and ref.rfq %}
-  <a class="btn secondary" href="{{ url_for('purchasing.quotation_new', ref_id=ref.id) }}">{{ m.icon('plus') }}Record quotation</a>
+  <a class="btn secondary" href="{{ url_for('purchasing.quotation_new', ref_id=ref.id) }}">Record quotation</a>
   {% endif %}
   {% if wm and ref.status == 'submitted' and not ref.rfq %}
-  <a class="btn primary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">{{ m.icon('plus') }}Create RFQ</a>
+  <a class="btn primary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">Create RFQ</a>
   {% endif %}
   {% if wm and open_stage and ref.has_open %}
-  <a class="btn {{ 'secondary' if (ref.status == 'submitted' and not ref.rfq) else 'primary' }}" href="{{ url_for('purchasing.ref_compare', ref_id=ref.id) }}">{{ m.icon('check') }}Choose suppliers</a>
+  <a class="btn {{ 'secondary' if (ref.status == 'submitted' and not ref.rfq) else 'primary' }}" href="{{ url_for('purchasing.ref_compare', ref_id=ref.id) }}">Choose suppliers</a>
   {% endif %}
   {% if wm and ref.status == 'draft' %}
   <form method="post">
-    <button type="submit" name="action" value="submit_ref" class="btn primary">{{ m.icon('pen') }}Sign &amp; submit REF</button>
+    <button type="submit" name="action" value="submit_ref" class="btn primary">Sign &amp; submit REF</button>
   </form>
   {% endif %}
-  <a class="btn ghost" href="{{ url_for('purchasing.ref_list') }}">{{ m.icon('back') }}Back</a>
+  <a class="btn ghost" href="{{ url_for('purchasing.ref_list') }}">Back</a>
 </div>
 {% endblock %}

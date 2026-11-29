@@ -18,7 +18,6 @@
   {{ m.field('Delivered by', 'delivered_by', 'text', value=f.get('delivered_by', ''), help='driver or representative') }}
   {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True) }}
   {{ m.field('Received by', 'received_by', 'text', value=session.get('user_name', 'you'), readonly=True) }}
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 
 <h2>Items</h2>
@@ -45,7 +44,6 @@
 {% if current_role == 'warehouse_manager' %}
 {{ m.signing_box('Saving signs the receiving memo as checked by you.') }}
 {% else %}
-<p class="note">The warehouse manager signs this memo.</p>
 {% endif %}
 <div class="actions">
   <button type="submit" name="action" value="save_receiving_memo" class="btn primary">Save receiving memo</button>

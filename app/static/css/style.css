@@ -187,14 +187,10 @@ a.tile:hover { border-color: var(--brand); transform: translateY(-2px); box-shad
 .btn.ghost:hover { background: #e6e8eb; }
 .btn.small { height: 30px; padding: 0 12px; font-size: 12.5px; border-radius: 7px; }
 .btn[disabled], .btn.disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }
-.btn .ico { width: 16px; height: 16px; flex: 0 0 16px; }
-.btn.small .ico { width: 14px; height: 14px; flex-basis: 14px; }
-.btn.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .btn.danger.primary { background: var(--danger); border-color: var(--danger); color: #fff; }
 /* A button that was just pressed: it shows work is happening and ignores a second click,
    so a double-click can never create two documents. Set by app.js on form submit. */
 .btn.is-loading { position: relative; color: transparent !important; pointer-events: none; }
-.btn.is-loading .ico { opacity: 0; }
 .btn.is-loading::after { content: ""; position: absolute; width: 16px; height: 16px; left: calc(50% - 8px); top: calc(50% - 8px);
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .7s linear infinite;
   color: var(--ink); }
@@ -303,7 +299,6 @@ tr.sample td { color: #9aa5b1; }
 table.count-table { min-width: 660px; }
 table.count-table col.w-onhand { width: 90px; }
 table.count-table col.w-qty { width: 120px; }
-table.count-table col.w-note { width: 260px; }
 table.count-table col.w-act { width: 1%; }
 [hidden] { display: none !important; }
 .filters select { width: auto; min-width: 150px; }
@@ -401,7 +396,7 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .sig-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0 14px; }
 .doc-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .doc { margin-top: 0; }
-.doc-tools { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 14px; }
+.doc-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: -4px 0 14px; }
 .doc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 2px solid var(--ink); padding-bottom: 14px; }
 .doc-brand { display: flex; align-items: center; gap: 14px; }
 .doc-logo { width: 58px; height: 58px; object-fit: contain; }
@@ -410,7 +405,7 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .doc-title { margin: 0; font-size: 20px; }
 .doc-no { font-size: 15px; font-weight: 700; letter-spacing: .04em; margin: 2px 0; }
 .doc-date { color: var(--muted); font-size: 12.5px; }
-.doc-status { margin-top: 6px; }
+.doc-tools .doc-status { margin: 0 auto 0 0; }
 .doc-parties { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin: 18px 0; }
 .doc-parties span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
 .doc-parties strong { font-size: 14px; }
@@ -520,30 +515,14 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
   font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .page-sub { color: var(--muted); margin: -8px 0 16px; max-width: 760px; }
 
-/* ---------- "where am I" stepper (REF) ---------- */
-.flow { padding: 16px 20px 14px; }
-.stepper { display: flex; list-style: none; margin: 0; padding: 0; counter-reset: step; overflow-x: auto; }
-.step { flex: 1 1 0; min-width: 92px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px;
-  text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
-.step::before { counter-increment: step; content: counter(step); position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%;
-  display: grid; place-items: center; background: #fff; border: 2px solid var(--line); font-weight: 700; font-size: 12px; }
-.step::after { content: ""; position: absolute; top: 13px; left: calc(50% + 17px); right: calc(-50% + 17px); height: 2px; background: var(--line); }
-.step:last-child::after { display: none; }
-.step.done { color: #0f5c2e; }
-.step.done::before { content: "\2713"; background: var(--ok); border-color: var(--ok); color: #fff; }
-.step.done::after { background: var(--ok); }
-.step.current { color: var(--ink); }
-.step.current::before { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 4px rgba(17, 17, 17, .12); }
-.flow-next { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 13.5px; }
-.stepper + .flow-next { margin-top: 12px; }
-.card.flow > .flow-next:only-child { margin: 0; padding: 0; border: 0; }
-/* Phone: six labels do not fit, so every step is a circle and only the current one is named. */
-@media (max-width: 560px) {
-  .stepper { overflow: visible; }
-  .step { min-width: 0; }
-  .step span { white-space: nowrap; }
-  .step:not(.current) span { visibility: hidden; }
-}
+/* ---------- progress of a REF: a plain line of steps ---------- */
+.flow { padding: 12px 16px; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px 0; list-style: none; margin: 0; padding: 0; font-size: 13.5px; color: var(--muted); }
+.step + .step::before { content: "\203A"; margin: 0 9px; color: #b4b9c0; }
+.step.done { color: var(--ink); }
+.step.current { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.flow-next { margin: 8px 0 0; font-size: 13.5px; }
+.card.flow > .flow-next:only-child { margin: 0; }
 
 /* ---------- choose-from-a-list (suppliers on the RFQ form) ---------- */
 .pick-set { border: 0; padding: 0; margin: 20px 0 6px; min-width: 0; }
@@ -564,12 +543,12 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .item-card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .item-card-head h3 { margin: 0; font-size: 16px; }
-.item-stats { display: flex; gap: 8px; margin: 0; flex-wrap: wrap; }
-.item-stats > div { min-width: 84px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); text-align: right; }
-.item-stats dt { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.item-stats dd { margin: 2px 0 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.item-stats .stat-need { border-color: var(--brand); background: var(--brand); }
-.item-stats .stat-need dt, .item-stats .stat-need dd { color: #fff; }
+.item-stats { display: flex; gap: 18px; margin: 0; flex-wrap: wrap; }
+.item-stats > div { display: flex; gap: 6px; align-items: baseline; }
+.item-stats dt { font-size: 12.5px; color: var(--muted); }
+.item-stats dt::after { content: ":"; }
+.item-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.item-stats .stat-need dt, .item-stats .stat-need dd { color: var(--ink); }
 
 .offers { padding: 8px 12px 10px; }
 .offers-head, .offer {
@@ -599,7 +578,6 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .chip, .medal { display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; padding: 2px 8px; font-size: 11.5px; font-weight: 700;
   line-height: 1.5; background: #eef0f2; color: #3b434c; white-space: nowrap; }
-.chip .ico, .medal .ico { width: 13px; height: 13px; flex: 0 0 13px; }
 .medal { background: #fff3c4; color: #6b4c00; }
 .chip-warn { background: #fdecc8; color: #7a4d00; }
 .chip-fast { background: #e0ecfb; color: #14427a; }
@@ -621,7 +599,6 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 
 /* a quotation line the supplier did not offer (quantity 0) */
 tr.line-off > td:not(:first-child):not(:nth-child(3)) { opacity: .5; }
-tr.line-off > td:first-child::after { content: "Not offered"; display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 
 /* ---------- RFQ replies: one row per supplier, one column per fact ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -638,11 +615,13 @@ tr.line-off > td:first-child::after { content: "Not offered"; display: block; fo
 .rr-count strong, .rr-low strong { color: var(--ink); }
 .rr-low strong { font-size: 15px; letter-spacing: -.01em; margin-left: 4px; }
 .rr-by { margin-left: 8px; }
-.rr-open { margin-left: auto; display: flex; gap: 14px; }
+.rr-open { margin-left: auto; }
 
 .rr-round .table-wrap { border-top: 1px solid var(--line); margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
 .rr-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.rr-table th, .rr-table td { padding: 11px 16px; text-align: left; vertical-align: middle; border-top: 1px solid var(--line-soft); }
+.rr-table th, .rr-table td { padding: 11px 12px; text-align: left; vertical-align: middle; border-top: 1px solid var(--line-soft); }
+.rr-table th:first-child, .rr-table td:first-child { padding-left: 16px; }
+.rr-table th:last-child, .rr-table td:last-child { padding-right: 16px; }
 .rr-table thead th { background: #fafaf9; border-top: 0; border-bottom: 1px solid var(--line); padding-top: 9px; padding-bottom: 9px;
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .rr-table .num, .rr-table .rr-actions-h, .rr-table .rr-actions { text-align: right; }
@@ -651,7 +630,7 @@ tr.line-off > td:first-child::after { content: "Not offered"; display: block; fo
 .rr-table tbody tr.is-picked { background: #f4f4f2; box-shadow: inset 3px 0 0 var(--ink); }
 .rr-table tbody th { font-weight: 700; }
 .rr-name { display: block; }
-.rr-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.rr-sub { display: block; max-width: 230px; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
 .rr-date { color: var(--muted); white-space: nowrap; }
 .rr-items { white-space: nowrap; }
 .rr-items .is-partial { color: var(--warn); font-weight: 700; }
@@ -665,16 +644,7 @@ tr.line-off > td:first-child::after { content: "Not offered"; display: block; fo
 .rr-state.is-waiting, .rr-state.is-muted { color: var(--muted); }
 .rr-state.is-waiting::before, .rr-state.is-muted::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .rr-actions { white-space: nowrap; }
-.rr-link { display: inline-block; margin-left: 14px; padding: 3px 1px; color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: underline;
-  text-decoration-color: #c9cdd2; text-underline-offset: 3px; border-radius: 2px;
-  transition: text-decoration-color 150ms var(--ease), transform 150ms var(--ease); }
-.rr-open .rr-link { margin-left: 0; }
-.rr-link:hover { text-decoration-color: var(--ink); }
-.rr-link:active { transform: translateY(1px); }
-.rr-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.rr-link.is-main { padding: 4px 11px; border: 1px solid var(--ink); border-radius: 6px; text-decoration: none; }
-.rr-link.is-main:hover { background: var(--ink); color: #fff; }
-
+.rr-actions .btn + .btn { margin-left: 4px; }
 @media (max-width: 720px) {
   .rr-open { margin-left: 0; width: 100%; }
   .rr-table thead { display: none; }
@@ -685,10 +655,9 @@ tr.line-off > td:first-child::after { content: "Not offered"; display: block; fo
     text-transform: uppercase; color: var(--muted); }
   .rr-table .num { text-align: left; }
   .rr-table .rr-actions { grid-column: 1 / -1; text-align: left; }
-  .rr-link { margin: 0 14px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rr-round, .rr-round > summary, .rr-chevron, .rr-table tbody tr, .rr-link { transition: none; }
+  .rr-round, .rr-round > summary, .rr-chevron, .rr-table tbody tr { transition: none; }
 }
 
 /* ---------- approval screen: the chosen price against every other offer ---------- */
@@ -738,3 +707,6 @@ table.data .cmp-table tbody tr.is-chosen { background: #f4f4f2; }
   table.data .cmp-table tbody th { grid-column: 1 / -1; }
   table.data .cmp-table .num { text-align: left; }
 }
+
+.not-offered { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.not-offered input { width: 16px; height: 16px; margin: 0; }

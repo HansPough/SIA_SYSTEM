@@ -23,10 +23,7 @@
   {% endfor %}
 </div>
 {% endif %}
-<div class="note">
-  <strong>You recommend, the owner decides.</strong> Pick a supplier for each item. Nothing is ordered until the owner
-  approves it, and each approved supplier then gets one purchase order for the quantity still needed.
-</div>
+<div class="note">The owner approves each supplier before a PO is created.</div>
 
 {% for l in data.lines %}
 <section class="item-card" data-item-row>
@@ -75,8 +72,7 @@
       <input type="radio" name="choice_{{ l.ref_item_id }}" value="open" data-supplier-id=""
              data-supplier="Keep open" data-basis="" data-item="{{ l.item_name }}"
              {{ 'checked' if l.default == 'open' }}>
-      <span class="offer-who"><strong>Not now: keep it open</strong>
-        <span class="muted">ask more suppliers, or order it later</span></span>
+      <span class="offer-who"><strong>Keep open</strong></span>
     </label>
   </div>
 

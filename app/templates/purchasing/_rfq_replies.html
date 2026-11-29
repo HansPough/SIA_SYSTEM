@@ -12,8 +12,9 @@
   {% for s in round.suppliers %}
   <tr {% if picked == s.supplier_id %}class="is-picked" aria-current="true"{% endif %}>
     <th scope="row"><span class="rr-name">{{ s.supplier_name }}</span>
-      {% if copies %}<span class="rr-sub">{{ [s.contact_person, s.email]|select|join(' · ') or 'No contact saved' }}</span>{% endif %}</th>
-    <td data-label="Status">{% if s.superseded %}<span class="rr-state is-muted">Replaced</span>
+      {% if copies %}<span class="rr-sub">{% if s.contact_person or s.email %}{{ s.contact_person or '' }}{% if s.contact_person and s.email %}<br>{% endif %}{{ s.email or '' }}{% else %}No contact saved{% endif %}</span>{% endif %}</th>
+    <td data-label="Status">{% if s.declined %}<span class="rr-state is-muted">Declined</span>
+        {% elif s.superseded %}<span class="rr-state is-muted">Replaced</span>
         {% elif s.replied_at %}<span class="rr-state is-replied">Replied</span>
         {% else %}<span class="rr-state is-waiting">No reply</span>{% endif %}</td>
     <td class="rr-date" data-label="Sent">{{ s.sent_at|day }}</td>
@@ -22,10 +23,10 @@
     <td class="num rr-quote" data-label="Quote">{% if s.quoted is not none %}<strong>{{ s.quoted|peso }}</strong>{% if s.is_lowest and round.n_replied > 1 %}<span class="rr-tag">Lowest</span>{% endif %}{% else %}<span class="rr-none">&ndash;</span>{% endif %}</td>
     <td class="rr-actions">
       {% if copies %}
-      <a class="rr-link" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=round.rfq_id, supplier=s.supplier_id) }}">Copy</a>
-      <a class="rr-link" href="{{ url_for('documents.pdf', doc_type='RFQ', doc_id=round.rfq_id, supplier=s.supplier_id) }}" download>PDF</a>
+      <a class="btn small" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=round.rfq_id, supplier=s.supplier_id) }}">View</a>
+      <a class="btn small" href="{{ url_for('documents.pdf', doc_type='RFQ', doc_id=round.rfq_id, supplier=s.supplier_id) }}" download>PDF</a>
       {% endif %}
-      {% if can_quote %}<a class="rr-link is-main" href="{{ url_for('purchasing.quotation_new', ref_id=ref_id, supplier_id=s.supplier_id) }}">{{ 'Edit reply' if s.replied_at else 'Record reply' }}</a>{% endif %}
+      {% if can_quote %}<a class="btn small {{ 'secondary' if s.replied_at else 'primary' }}" href="{{ url_for('purchasing.quotation_new', ref_id=ref_id, supplier_id=s.supplier_id) }}">{{ 'Edit reply' if s.replied_at else 'Record reply' }}</a>{% endif %}
     </td>
   </tr>
   {% endfor %}
@@ -44,10 +45,7 @@
     <span class="rr-count"><strong>{{ rd.n_replied }}</strong> of {{ rd.n_total }} replied</span>
     {% if rd.lowest is not none %}<span class="rr-low">Lowest <strong>{{ rd.lowest|peso }}</strong><span class="rr-by">{{ rd.lowest_supplier }}</span></span>{% endif %}
     {% if rd.reply_deadline %}<span class="rr-deadline">Reply by {{ rd.reply_deadline|day }}</span>{% endif %}
-    <span class="rr-open">
-      <a class="rr-link" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=rd.rfq_id) }}">Open RFQ</a>
-      <a class="rr-link" href="{{ url_for('documents.pdf', doc_type='RFQ', doc_id=rd.rfq_id) }}" download>PDF</a>
-    </span>
+    <span class="rr-open"><a class="btn small" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=rd.rfq_id) }}">Open RFQ</a></span>
   </summary>
   <div class="table-wrap">{{ replies_table(rd, ref_id, can_quote and latest) }}</div>
 </details>

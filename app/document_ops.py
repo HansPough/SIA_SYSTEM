@@ -277,8 +277,7 @@ def _load_rfq(doc_id, user, supplier_id=None):
     else:
         party_to = ("To", "Invited suppliers")
         recipients = [("Sent to", ", ".join(s["supplier_name"] for s in rq["suppliers"]) or "–")]
-    meta = [("REF no.", rq["ref_no"]), ("Reply by", deadline or "–"),
-            ("Created by", rq["created_by_name"])] + recipients
+    meta = ([("Reply by", deadline)] if deadline else []) + recipients
     return _document(
         "RFQ", TITLES["RFQ"], rq["rfq_no"], None, rq.get("sent_at") or rq.get("created_at"),
         ("From", "Warehouse %s — %s" % (rq["warehouse"], rq["warehouse_name"])),

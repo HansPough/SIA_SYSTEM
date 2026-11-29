@@ -341,6 +341,7 @@ CREATE TABLE rfq_suppliers (
     supplier_id  INTEGER NOT NULL REFERENCES suppliers(id),
     sent_at      TIMESTAMPTZ,
     replied_at   TIMESTAMPTZ,
+    declined_at  TIMESTAMPTZ,   -- the supplier answered that it will not quote (migration 022)
     PRIMARY KEY (rfq_id, supplier_id)
 );
 

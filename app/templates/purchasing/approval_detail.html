@@ -14,12 +14,6 @@
 </dl>
 </div>
 
-<div class="note">
-  <strong>The decision is yours.</strong> The warehouse manager picked these suppliers as a recommendation.
-  Approve each one to create its purchase order, or reject it and the items go back to the warehouse manager.
-  Under each item, the chosen price is shown against every other offer. If a cheaper offer was passed over, that comparison opens by itself.
-</div>
-
 <form method="post">
 {% for b in appr.batch %}
 <div class="card">
@@ -109,12 +103,10 @@
   {{ m.field('Expected delivery', 'expected_date', 'date',
              value=f.get('expected_date', appr.suggested_expected or ''),
              help='from quotation date + lead time' if appr.suggested_expected else 'used on every PO you approve') }}
-  {{ m.field('PO terms', 'terms', 'text', value=f.get('terms', ''), col=2,
-             help='optional, printed on the PO') }}
   {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2,
              help='required when rejecting') }}
 </div>
-{{ m.signing_box('Approving signs each new purchase order with your signature. Rejecting does not sign anything.') }}
+{{ m.signing_box('Approving signs each PO.') }}
 <div class="actions">
   <button type="submit" name="action" value="submit_decision" class="btn primary">Submit decision</button>
   <a class="btn ghost" href="{{ url_for('purchasing.approval_list') }}">Back</a>

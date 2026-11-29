@@ -16,6 +16,11 @@ WH, SHOP = 1, 2
 A, B = 1, 2
 SUP_A, SUP_B = 1, 2          # Sup A is a regular supplier with agreed prices
 
+
+
+def _read_template(name):
+    with open(os.path.join(os.path.dirname(__file__), "..", "app", "templates", name), encoding="utf-8") as f:
+        return f.read()
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -537,13 +542,13 @@ class RfqDocumentTests(Base):
         ref_id, rfq_id, r = self.setup_rfq()
         url = r.headers["Location"]
         page = self.c.get(url).get_data(as_text=True)
-        self.assertIn("0 of 2 so far", page)
+        self.assertIn("0 of 2 suppliers have replied", page)
         self.assertIn("supplier=%d" % SUP_A, page)
         self.assertIn("Record reply", page)
         self.quote(ref_id, SUP_A)
         self.login("whmgr")
         page = self.c.get(url).get_data(as_text=True)
-        self.assertIn("1 of 2 so far", page)
+        self.assertIn("1 of 2 suppliers have replied", page)
         self.assertIn("Edit reply", page)
         self.assertIn("50.00", page)                                 # what Sup A quoted
 
@@ -636,22 +641,6 @@ class RfqDocumentTests(Base):
         self.assertIn("Signed: Prepared by (Warehouse)", r.get_data(as_text=True))
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM document_signatures")["n"], 1)
 
-    def test_save_and_next_goes_to_the_next_supplier_that_has_not_replied(self):
-        ref_id, rfq_id, _r = self.setup_rfq()
-        ids = self.line_ids(ref_id)
-        data = {"supplier_id": str(SUP_A), "quotation_date": "2026-11-01", "action": "save_and_next",
-                "ref_item_id[]": [str(ids[A])], "qty_offered[]": ["5"], "unit_price[]": ["10.00"],
-                "lead_time_days[]": ["7"]}
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/quotation/new" % ref_id, data=data)
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("supplier_id=%d" % SUP_B, r.headers["Location"])
-        data.update(supplier_id=str(SUP_B))
-        r = self.c.post("/purchasing/ref/%d/quotation/new" % ref_id, data=data, follow_redirects=True)
-        page = r.get_data(as_text=True)
-        self.assertIn("Every supplier on this RFQ has replied", page)
-        self.assertIn("Replenishment REF-", page)                    # ended on the REF page
-
     def test_the_ref_page_has_a_stepper_and_links_to_the_rfq_document(self):
         ref_id, rfq_id, _r = self.setup_rfq()
         self.login("whmgr")
@@ -659,7 +648,8 @@ class RfqDocumentTests(Base):
         self.assertIn('class="stepper"', page)
         self.assertIn('<li class="step current" aria-current="step"><span>Quotes</span></li>', page)
         self.assertIn("/purchasing/ref/%d/rfq/%d" % (ref_id, rfq_id), page)
-        self.assertIn("/documents/RFQ/%d.pdf" % rfq_id, page)
+        self.assertIn(">Open RFQ</a>", page)
+        self.assertNotIn("/documents/RFQ/%d.pdf" % rfq_id, page)       # the PDF is on the RFQ page, not here
         self.assertEqual(page.count("Next:"), 1)
 
     def test_flow_steps_follow_the_ref_status(self):
@@ -864,7 +854,7 @@ class SupplierComparisonTests(Base):
         ref_id = self.two_offers()
         self.login("whmgr")
         page = self.c.get("/purchasing/ref/%d/compare" % ref_id).get_data(as_text=True)
-        self.assertIn("You recommend, the owner decides", page)
+        self.assertIn("The owner approves each supplier", page)
         self.assertIn(">Send for approval</button>", page)
 
     def owner_page(self, ref_id, chosen_supplier):
@@ -878,7 +868,6 @@ class SupplierComparisonTests(Base):
 
     def test_a_dearer_choice_opens_a_table_with_every_offer_in_its_own_columns(self):
         page = self.owner_page(self.two_offers(), SUP_B)             # the manager recommends the dearer, faster supplier
-        self.assertIn("The decision is yours", page)
         self.assertIn("1 cheaper offer not chosen", page)
         self.assertIn('<details class="cmp" open>', page)             # a passed-over cheaper offer is not hidden
         table = page[page.index('class="rr-table cmp-table"'):]
@@ -972,7 +961,8 @@ class NotOfferedLineTests(Base):
         page = self.c.get("/purchasing/ref/%d/quotation/new?supplier_id=%d" % (ref_id, SUP_B)).get_data(as_text=True)
         self.assertIn('name="unit_price[]"', page)
         self.assertNotIn("disabled", page.split('id="quote-lines"')[1].split("</table>")[0])   # parallel lists stay aligned
-        self.assertIn("Set its quantity to <strong>0</strong>", page)
+        self.assertIn("data-not-offered", page)                         # a tick on each line, not a rule to remember
+        self.assertEqual(page.count("data-not-offered"), 2)             # one per item
         js = self.c.get("/static/js/app.js").get_data(as_text=True)
         self.assertIn('removeAttribute("min")', js)
         self.assertIn("line-off", js)
@@ -1135,6 +1125,232 @@ class ReadyForActionAlertTests(Base):
         self.approve()
         self.assertNotIn("POs ready to send", self.bell("owner"))
         self.assertNotIn("POs ready to send", self.bell("shopmgr"))
+
+
+class SupplierCannotQuoteTests(Base):
+    """Saving a reply with every line "Not offered" records a supplier that will not quote."""
+
+    def setup_rfq(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.send_rfq(ref_id)
+        return ref_id
+
+    def save(self, ref_id, supplier, qty="0", price="", notes=""):
+        ids = self.line_ids(ref_id)
+        self.login("whmgr")
+        return self.c.post("/purchasing/ref/%d/quotation/new" % ref_id, data={
+            "supplier_id": str(supplier), "quotation_date": "2026-11-01", "action": "save_quotation", "notes": notes,
+            "ref_item_id[]": [str(i) for i in ids.values()], "qty_offered[]": [qty] * len(ids),
+            "unit_price[]": [price] * len(ids), "lead_time_days[]": [""] * len(ids)})
+
+    def row(self, supplier):
+        return self.be.one("SELECT * FROM rfq_suppliers WHERE supplier_id = :s", s=supplier)
+
+    def test_every_line_not_offered_records_a_decline_instead_of_an_error(self):
+        ref_id = self.setup_rfq()
+        r = self.save(ref_id, SUP_B)
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r.headers["Location"].endswith("/purchasing/ref/%d/rfq/%d" % (ref_id, self.be.one("SELECT id FROM rfqs")["id"])))
+        row = self.row(SUP_B)
+        self.assertTrue(row["replied_at"] and row["declined_at"])
+        self.assertIsNone(self.row(SUP_A)["declined_at"])
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM quotation_items")["n"], 0)
+        page = self.c.get(r.headers["Location"]).get_data(as_text=True)
+        self.assertIn('rr-state is-muted">Declined', page)
+        self.assertIn("1 of 2 suppliers have replied", page)             # a decline is an answer
+        self.assertNotIn("Enter at least one item", page)
+
+    def test_the_flash_says_the_supplier_will_not_quote(self):
+        ref_id = self.setup_rfq()
+        r = self.save(ref_id, SUP_B)
+        self.assertIn("Sup B will not quote.", self.c.get(r.headers["Location"]).get_data(as_text=True))
+        r = self.save(ref_id, SUP_A, qty="5", price="10.00")
+        self.assertIn("Quotation from Sup A saved.", self.c.get(r.headers["Location"]).get_data(as_text=True))
+
+    def test_a_real_quotation_later_replaces_the_decline(self):
+        ref_id = self.setup_rfq()
+        self.save(ref_id, SUP_B)
+        self.save(ref_id, SUP_B, qty="5", price="12.00")
+        self.assertIsNone(self.row(SUP_B)["declined_at"])
+        self.login("whmgr")
+        self.assertNotIn("Declined", self.c.get("/purchasing/ref/%d" % ref_id).get_data(as_text=True))
+
+    def test_declining_after_giving_prices_clears_them(self):
+        ref_id = self.setup_rfq()
+        self.save(ref_id, SUP_A, qty="5", price="11.37")
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM quotation_items")["n"], 1)
+        self.save(ref_id, SUP_A)                                         # now every line is Not offered
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM quotation_items")["n"], 0)
+        self.assertEqual(float(self.be.one("SELECT total_amount AS t FROM quotations")["t"]), 0.0)
+        self.assertTrue(self.row(SUP_A)["declined_at"])
+        self.login("whmgr")
+        page = self.c.get("/purchasing/ref/%d/compare" % ref_id).get_data(as_text=True)
+        self.assertNotIn('data-price="11.37"', page)                     # the cleared price is no longer an option
+
+    def test_a_decline_is_refused_before_the_owner_approves_the_ref(self):
+        self.make_ref(approved=False)
+        ref_id = self.ref_id()
+        r = self.save(ref_id, SUP_A)
+        self.assertEqual(r.status_code, 302)                             # sent back, not a server error
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM rfq_suppliers WHERE declined_at IS NOT NULL")["n"], 0)
+
+    def test_the_form_has_one_save_button_a_tick_per_line_and_no_none_text(self):
+        ref_id = self.setup_rfq()
+        self.login("whmgr")
+        page = self.c.get("/purchasing/ref/%d/quotation/new?supplier_id=%d" % (ref_id, SUP_A)).get_data(as_text=True)
+        bar = page[page.rindex('<div class="actions">'):page.rindex("</form>")]
+        self.assertEqual(bar.count("<button"), 1)                        # just Save, plus Back as a link
+        self.assertIn(">Save quotation</button>", bar)
+        self.assertNotIn("Can't quote", page)
+        self.assertNotIn("Save &amp; next", page)
+        self.assertEqual(page.count("data-not-offered"), 1)
+        self.save(ref_id, SUP_A, qty="5", price="10.00")                 # a saved reply with no ref and no notes
+        self.login("whmgr")
+        again = self.c.get("/purchasing/ref/%d/quotation/new?supplier_id=%d" % (ref_id, SUP_A)).get_data(as_text=True)
+        self.assertNotIn(">None<", again)
+        self.assertNotIn('value="None"', again)
+        js = self.c.get("/static/js/app.js").get_data(as_text=True)
+        self.assertIn("Enter the price, or tick Not offered.", js)
+        self.assertNotIn("disabled = true", js)
+
+    def test_saving_a_quotation_returns_to_the_rfq_page(self):
+        ref_id = self.setup_rfq()
+        r = self.save(ref_id, SUP_A, qty="5", price="10.00")
+        self.assertIn("/rfq/", r.headers["Location"])
+
+
+class RfqDocumentLayoutTests(Base):
+    """The RFQ carries only what a supplier needs, and no status."""
+
+    def setup_rfq(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.send_rfq(ref_id)
+        return ref_id, self.be.one("SELECT id FROM rfqs")["id"]
+
+    def test_the_details_box_holds_the_reply_date_and_nothing_the_supplier_does_not_need(self):
+        _ref_id, rfq_id = self.setup_rfq()
+        self.login("whmgr")
+        page = self.c.get("/documents/RFQ/%d?supplier=%d" % (rfq_id, SUP_A)).get_data(as_text=True)
+        box = page[page.index('class="info doc-meta"'):]
+        box = box[:box.index("</dl>")]
+        self.assertIn("Reply by", box)
+        for gone in ("REF no.", "Deliver to", "Created by"):
+            self.assertNotIn(gone, box)
+        self.assertNotIn("Please quote", page)                           # no covering paragraph
+        self.assertNotIn('class="doc-status"', page)                     # no status on the RFQ
+
+    def test_without_a_reply_date_there_is_no_details_box_on_a_supplier_copy(self):
+        _ref_id, rfq_id = self.setup_rfq()
+        self.be.execute("UPDATE rfqs SET reply_deadline = NULL")
+        self.be.commit()
+        self.login("whmgr")
+        page = self.c.get("/documents/RFQ/%d?supplier=%d" % (rfq_id, SUP_A)).get_data(as_text=True)
+        self.assertNotIn('class="info doc-meta"', page)
+
+    def test_the_status_is_off_the_paper_and_the_pdf_but_stays_in_the_screen_toolbar(self):
+        self.make_ref()
+        self.login("owner")
+        r = self.c.get("/documents/REF/%d" % self.ref_id())
+        page = r.get_data(as_text=True)
+        tools = page[page.index('class="doc-tools no-print"'):]
+        tools = tools[:tools.index('<div class="doc-head">')]
+        self.assertIn("doc-status", tools)                               # on screen, above the document
+        paper = page[page.index('<div class="doc-head">'):]
+        self.assertNotIn("doc-status", paper)                            # not on the document itself
+        from app import pdf_service, document_ops as docs
+        with self.app.test_request_context():
+            data = docs.load("REF", self.ref_id(), {"id": self.uid["owner"], "role": "owner", "location_id": None,
+                                                    "full_name": "owner", "username": "owner"})
+        from reportlab import rl_config
+        was, rl_config.pageCompression = rl_config.pageCompression, 0       # keep the page text searchable
+        try:
+            pdf = pdf_service.build_pdf(data, "3T Tire Supply")
+        finally:
+            rl_config.pageCompression = was
+        self.assertIn(b"Replenishment Form", pdf)                            # the text is there to search...
+        self.assertNotIn(b"Status:", pdf)                                    # ...and the status line is not
+
+    def test_the_action_cells_are_buttons_and_copy_is_called_view(self):
+        ref_id, rfq_id = self.setup_rfq()
+        self.login("whmgr")
+        rfq_page = self.c.get("/purchasing/ref/%d/rfq/%d" % (ref_id, rfq_id)).get_data(as_text=True)
+        cell = rfq_page[rfq_page.index('class="rr-actions"'):]
+        cell = cell[:cell.index("</td>")]
+        self.assertIn('class="btn small" href', cell)
+        self.assertIn(">View</a>", cell)
+        self.assertNotIn(">Copy</a>", rfq_page)
+        self.assertNotIn("rr-link", rfq_page)
+        self.assertIn("btn small primary", cell)                         # Record reply stands out for a supplier still waiting
+        ref_page = self.c.get("/purchasing/ref/%d" % ref_id).get_data(as_text=True)
+        self.assertNotIn(".pdf", ref_page.split("RFQs and quotations")[1].split('<details class="card')[0])
+
+
+class BasicFormTests(Base):
+    """Optional free-text boxes are gone from the purchasing forms; the fields a rule needs are still there."""
+
+    def get(self, url, who="whmgr"):
+        self.login(who)
+        return self.c.get(url).get_data(as_text=True)
+
+    def test_new_ref_has_no_remarks_box(self):
+        page = self.get("/purchasing/ref/new?alert_id=1")
+        self.assertIn('name="qty_requested[]"', page)
+        self.assertNotIn('name="remarks"', page)
+
+    def test_the_rfq_form_has_no_terms_box_and_the_quotation_form_no_notes_box(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.assertNotIn('name="terms"', self.get("/purchasing/ref/%d/rfq/new" % ref_id))
+        self.send_rfq(ref_id)
+        page = self.get("/purchasing/ref/%d/quotation/new?supplier_id=%d" % (ref_id, SUP_A))
+        self.assertIn('name="quotation_date"', page)
+        self.assertNotIn('name="notes"', page)
+
+    def test_the_approval_screen_keeps_remarks_for_a_rejection_but_has_no_po_terms(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.send_rfq(ref_id)
+        self.quote(ref_id, SUP_A)
+        self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})
+        aid = self.be.one("SELECT id FROM purchase_approvals ORDER BY id LIMIT 1")["id"]
+        page = self.get("/purchasing/approvals/%d" % aid, "owner")
+        self.assertIn('name="remarks"', page)                    # needed when rejecting
+        self.assertNotIn('name="terms"', page)
+        self.assertIn('name="expected_date"', page)
+
+    def test_the_po_edit_screen_still_edits_terms(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.send_rfq(ref_id)
+        self.quote(ref_id, SUP_A)
+        self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})
+        self.approve()
+        po_id = self.be.one("SELECT id FROM purchase_orders")["id"]
+        self.assertIn('name="terms"', self.get("/purchasing/po/%d/edit" % po_id))
+
+    def test_ref_and_rfq_pages_show_the_status_once_and_a_history_not_a_copy_of_the_document(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.send_rfq(ref_id)
+        rfq_id = self.be.one("SELECT id FROM rfqs")["id"]
+        ref = self.get("/purchasing/ref/%d" % ref_id)
+        head = ref[ref.index('<div class="page-head'):]
+        self.assertNotIn("badge", head[:head.index("</div>")])        # not repeated next to the title...
+        self.assertEqual(ref.count('class="doc-status"'), 1)           # ...it is shown once, above the document
+        self.assertIn("<summary>History</summary>", ref)
+        self.assertNotIn("Form details", ref)
+        rfq = self.get("/purchasing/ref/%d/rfq/%d" % (ref_id, rfq_id))
+        self.assertIn("<summary>History</summary>", rfq)
+        self.assertNotIn("RFQ details", rfq)
+
+    def test_buttons_carry_text_only(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        page = self.get("/purchasing/ref/%d" % ref_id)
+        self.assertNotIn('<svg class="ico" aria-hidden="true"><use href="#i-', page.split("RFQs and quotations")[0].split('<div class="actions">')[-1])
+        self.assertNotIn("m.icon", _read_template("_macros.html"))
 
 
 class ApprovalTests(Base):
@@ -1965,7 +2181,7 @@ class MoreSuppliersTests(Base):
         page = self.c.get("/purchasing/ref/%d/compare" % ref_id).get_data(as_text=True)
         self.assertIn("No supplier has quoted this item yet", page)
         self.assertIn("/rfq/new", page)
-        self.assertIn("keep it open", page)
+        self.assertIn("Keep open", page)
         self.assertNotIn("Give up on this item", page)          # giving up is not offered while choosing suppliers
         self.assertNotIn('value="drop"', page)
 

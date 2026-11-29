@@ -1,9 +1,12 @@
 {% import '_macros.html' as m %}
 <div class="card doc">
-  {% if d.doc_id %}
+  {% if d.doc_id or (d.status and not hide_doc_status) %}
   <div class="doc-tools no-print">
-    <a class="btn small" href="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}" download>{{ m.icon('down') }}Download PDF</a>
-    <button type="button" class="btn small" data-print-doc>{{ m.icon('print') }}Print</button>
+    {% if d.status and not hide_doc_status %}<div class="doc-status">{{ m.status(d.status) }}</div>{% endif %}
+    {% if d.doc_id %}
+    <a class="btn small" href="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}" download>Download PDF</a>
+    <button type="button" class="btn small" data-print-doc>Print</button>
+    {% endif %}
   </div>
   {% endif %}
   <div class="doc-head">
@@ -15,7 +18,6 @@
       <h2 class="doc-title">{{ d.title }}</h2>
       <div class="doc-no">{{ d.doc_no }}</div>
       <div class="doc-date">Date: <strong>{{ d.date }}</strong></div>
-      {% if d.status %}<div class="doc-status">{{ m.status(d.status) }}</div>{% endif %}
     </div>
   </div>
 

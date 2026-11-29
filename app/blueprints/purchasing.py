@@ -204,7 +204,7 @@ def ref_detail(ref_id):
                 if request.form["action"] == "approve_ref":
                     ref_no = pur.approve_ref(user, ref_id, request.form.get("remarks"))
                     docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
-                    msg = "%s approved and signed. The warehouse manager can now send the RFQ." % ref_no
+                    msg = "%s approved." % ref_no
                 else:
                     ref_no = pur.reject_ref(user, ref_id, request.form.get("remarks"))
                     msg = "%s rejected." % ref_no
@@ -268,8 +268,7 @@ def rfq_new(ref_id):
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("%s signed and created for %d supplier%s. Download or print it to send."
-                  % (rfq_no, n, "" if n == 1 else "s"), "success")
+            flash("%s created for %d supplier%s." % (rfq_no, n, "" if n == 1 else "s"), "success")
             return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=rfq_id))
     return render_template("purchasing/rfq_new.html", data=data, f=request.form,
                            next_no=inv.peek_doc_no("RFQ"))
@@ -301,7 +300,7 @@ def quotation_new(ref_id):
         return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
-            _qid, supplier_name = pur.save_quotation(
+            qid, supplier_name = pur.save_quotation(
                 user, ref_id, request.form.get("supplier_id"), request.form.get("quotation_ref"),
                 request.form.get("quotation_date"), request.form.get("valid_until"),
                 request.form.get("notes"),
@@ -311,19 +310,9 @@ def quotation_new(ref_id):
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("Quotation from %s saved." % supplier_name, "success")
-            if request.form.get("action") == "save_and_next":
-                try:
-                    done = int(request.form.get("supplier_id"))
-                except (TypeError, ValueError):
-                    done = 0
-                nxt = pur.next_supplier_to_quote(ref_id, done)
-                if nxt:
-                    return redirect(url_for("purchasing.quotation_new", ref_id=ref_id, supplier_id=nxt))
-                flash("Every supplier on this RFQ has replied. Choose suppliers when you are ready.", "info")
-                return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
-            return redirect(url_for("purchasing.quotation_new", ref_id=ref_id,
-                                    supplier_id=request.form.get("supplier_id")))
+            flash("Quotation from %s saved." % supplier_name if qid else "%s will not quote." % supplier_name,
+                  "success")
+            return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=data["rfq"]["id"]))
     return render_template("purchasing/quotation_new.html", data=data, f=request.form)
 
 

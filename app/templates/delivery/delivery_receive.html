@@ -8,13 +8,12 @@
 <div class="page-head"><h1>Receive delivery</h1>{{ m.status('in_transit', label='In transit') }}</div>
 
 {% set d = load_document('TS', ts.id) %}
-{% if d %}{% include 'print/_document_body.html' %}{% endif %}
-{% if ar_doc %}{% set d = ar_doc %}{% include 'print/_document_body.html' %}{% endif %}
+{% if d %}{% set hide_doc_status = true %}{% include 'print/_document_body.html' %}{% endif %}
+{% if ar_doc %}{% set d = ar_doc %}{% set hide_doc_status = false %}{% include 'print/_document_body.html' %}{% endif %}
 
 <form method="post" class="card">
 <div class="grid">
   {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True) }}
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 
 <h2>Count the items</h2>

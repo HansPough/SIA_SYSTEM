@@ -449,23 +449,41 @@ function updateDiff(row) {
   });
 })();
 
-// ---- Quotation lines: quantity 0 means "the supplier did not offer this item" ------------------
-// The price box normally insists on at least 0.01. For a line the supplier did not offer, the price is
-// blank or 0, so the browser must not block the form for it. (The box is NOT disabled: the form sends
-// quantity, price and lead time as parallel lists, and a missing field would shift every later value
-// onto the wrong item. The server skips lines with quantity 0.)
+// ---- Quotation lines: "Not offered" ---------------------------------------------------------------
+// A line the supplier did not offer has quantity 0 and no price; the server skips it. The tick and the
+// quantity stay in step, the price box stops asking for a minimum on such a line, and a price of 0 on an
+// offered line gets a plain message instead of the browser's. Nothing is disabled: the form sends quantity,
+// price and lead time as parallel lists, and a missing field would shift every later value onto the wrong item.
 (function () {
   function sync(row) {
     var qty = row.querySelector('input[name="qty_offered[]"]');
     var price = row.querySelector('input[name="unit_price[]"]');
+    var box = row.querySelector("[data-not-offered]");
     if (!qty || !price) { return; }
     if (!price.hasAttribute("data-min")) { price.setAttribute("data-min", price.getAttribute("min") || "0.01"); }
-    var notOffered = (parseInt(qty.value, 10) || 0) === 0;
-    if (notOffered) { price.removeAttribute("min"); } else { price.setAttribute("min", price.getAttribute("data-min")); }
-    row.classList.toggle("line-off", notOffered);
+    var off = (parseInt(qty.value, 10) || 0) === 0;
+    if (box) { box.checked = off; }
+    if (off) { price.removeAttribute("min"); } else { price.setAttribute("min", price.getAttribute("data-min")); }
+    price.setCustomValidity(!off && !(parseFloat(price.value) > 0) ? "Enter the price, or tick Not offered." : "");
+    row.classList.toggle("line-off", off);
   }
   document.addEventListener("input", function (e) {
-    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"]')) { sync(e.target.closest("tr")); }
+    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"], input[name="unit_price[]"]')) { sync(e.target.closest("tr")); }
+  });
+  document.addEventListener("change", function (e) {
+    if (!e.target || !e.target.matches || !e.target.matches("[data-not-offered]")) { return; }
+    var row = e.target.closest("tr");
+    var qty = row.querySelector('input[name="qty_offered[]"]');
+    var price = row.querySelector('input[name="unit_price[]"]');
+    if (e.target.checked) {
+      qty.setAttribute("data-was", qty.value); price.setAttribute("data-was", price.value);
+      qty.value = 0; price.value = "";
+    } else {
+      var was = qty.getAttribute("data-was");
+      qty.value = was && was !== "0" ? was : row.getAttribute("data-requested");
+      price.value = price.getAttribute("data-was") || "";
+    }
+    sync(row);
   });
   document.querySelectorAll("tr[data-item-id]").forEach(sync);
 })();

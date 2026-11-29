@@ -23,7 +23,6 @@
     </select>
     {% if not vehicles|selectattr('is_active')|list %}<small>No active vehicle. Add one first.</small>{% endif %}
   </div>
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 
 <h2>Items</h2>

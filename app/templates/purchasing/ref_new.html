@@ -24,7 +24,6 @@
   {{ m.field('Warehouse', 'warehouse', 'text', value=data.warehouse.code ~ ' — ' ~ data.warehouse.name, readonly=True) }}
   {{ m.field('Created by', 'created_by', 'text', value=created_by, readonly=True) }}
   {{ m.field('From alert', 'alert_no', 'text', value=(alert.alert_no if alert else ''), readonly=True) }}
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 
 <h2>Items</h2>

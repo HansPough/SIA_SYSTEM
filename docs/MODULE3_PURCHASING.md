@@ -50,6 +50,23 @@ restock alert ──► REF (draft ─► submitted)
 | Suppliers list | `/purchasing/suppliers` | warehouse manager, owner |
 | Supplier new / edit (with agreed prices) | `/purchasing/suppliers/new`, `/<id>/edit` | warehouse manager |
 
+## Plain forms
+
+Optional free-text boxes were removed from the creation forms: remarks on a requisition, REF, stock count, adjustment, sale, transfer assignment and the two receiving forms; terms on the RFQ and the approval screen; notes on a quotation; the per-row notes on the count sheet and the adjustment form; the customer name on a sale. The database columns are unchanged, so older records still show what was written. A reason is still asked where a rule needs one: rejecting, voiding, cancelling, dismissing an alert, dropping an item, and a transfer line sent short. PO terms can still be set on the Edit PO screen.
+
+Buttons are text only, the REF progress is a plain line of steps, and the REF and RFQ pages end with a History list instead of repeating the document's details.
+
+## Supplier did not offer an item, or will not quote (migration 022)
+
+* **One line:** tick **Not offered** on the quotation line. Quantity becomes 0, the price is cleared and the line is skipped when saved. A price of 0 on an offered line shows "Enter the price, or tick Not offered."
+* **Whole supplier:** if every line is ticked Not offered, Save records the supplier as having answered with no prices (`rfq_suppliers.declined_at`) instead of giving an error. It shows as *Declined* and counts as a reply. Any prices that supplier gave earlier on this RFQ are cleared. A real quotation recorded later replaces the decline.
+* Saving returns to the RFQ page, where the Suppliers table shows the result and the next supplier to record.
+* Run `database/migrations/022_rfq_declined.sql` once.
+
+## Documents
+
+Documents carry no status. On screen the status stays as a small chip in the toolbar above the document (it is the only place some pages show it); it is not on the paper, in print or in the PDF. The RFQ shows no status at all, and its details box holds only the reply-by date (plus the invited suppliers on the internal copy).
+
 ## RFQ replies and "waiting for you" alerts
 
 * **Replies area** (REF page and RFQ page, `purchasing/_rfq_replies.html`): one block per RFQ. The summary line shows `n of m replied`, the **lowest comparable quote** (with the supplier's name), the reply-by date and links to the RFQ and its PDF. Under it, one row per supplier with a column for each fact: **Supplier, Status, Sent, Replied, Items, Quote, Actions**. Quotes are right-aligned, bold, in tabular numbers with the peso sign (`peso` filter). Dates are short (`day` filter: "Nov 25"). A round with more than five suppliers starts folded; older rounds start folded too.

@@ -10,18 +10,14 @@
 
 <div class="card flow no-print">
   <p class="flow-next"><strong>Next:</strong>
-  {% if rfq.n_replied >= rfq.suppliers|length and rfq.suppliers %}Every supplier has replied. Choose suppliers on the REF.
-  {% elif can_quote %}Download the copy for each supplier below and email it. Then record each reply as it arrives ({{ rfq.n_replied }} of {{ rfq.suppliers|length }} so far).
+  {% if rfq.suppliers and rfq.n_replied >= rfq.suppliers|length %}All suppliers have replied.
   {% else %}{{ rfq.n_replied }} of {{ rfq.suppliers|length }} suppliers have replied.{% endif %}</p>
 </div>
 
 <div class="doc-split">
 <div class="doc-main">
   {% if supplier_id %}
-  <div class="note no-print">This is the copy addressed to one supplier, with the prices they quoted. It does not name the other suppliers.
-    <a href="{{ url_for('purchasing.rfq_detail', ref_id=rfq.ref_id, rfq_id=rfq.id) }}">Show the internal copy</a></div>
-  {% else %}
-  <div class="note no-print">Prices are shown on each supplier's own copy. Choose <strong>Copy</strong> next to a supplier below.</div>
+  <div class="note no-print">Copy for one supplier. <a href="{{ url_for('purchasing.rfq_detail', ref_id=rfq.ref_id, rfq_id=rfq.id) }}">Show all suppliers</a></div>
   {% endif %}
   {% set d = load_document('RFQ', rfq.id, supplier_id) %}
   {% if d %}{% include 'print/_document_body.html' %}{% endif %}
@@ -30,19 +26,11 @@
 <aside class="doc-side">
 <div class="card no-print">
   <h2>Suppliers</h2>
-  <p class="muted">Send each supplier their own copy. It is addressed to them and does not show who else was asked.</p>
   {% import 'purchasing/_rfq_replies.html' as rr %}
   <div class="table-wrap">{{ rr.replies_table(rfq.round, rfq.ref_id, can_quote, true, supplier_id) }}</div>
 </div>
 
-<details class="card no-print" open><summary>RFQ details</summary>
-<dl class="info">
-  <div><dt>RFQ no.</dt><dd>{{ rfq.rfq_no }}</dd></div>
-  <div><dt>REF no.</dt><dd><a href="{{ url_for('purchasing.ref_detail', ref_id=rfq.ref_id) }}">{{ rfq.ref_no }}</a></dd></div>
-  <div><dt>Reply deadline</dt><dd>{{ (rfq.reply_deadline|string)[:10] if rfq.reply_deadline else 'None set' }}</dd></div>
-  <div><dt>Created by</dt><dd>{{ rfq.created_by_name }}</dd></div>
-</dl>
-<h2>Lifecycle</h2>
+<details class="card no-print" open><summary>History</summary>
 <ul class="timeline">
   {% for e in load_lifecycle('RFQ', rfq.id) %}
   <li><span class="when">{{ e.when }}</span><span class="what">{{ e.what }}</span><span class="who">{{ e.who }}</span></li>
@@ -55,8 +43,8 @@
 <div class="actions no-print">
   <span class="spacer"></span>
   {% if can_quote %}
-  <a class="btn primary" href="{{ url_for('purchasing.quotation_new', ref_id=rfq.ref_id) }}">{{ m.icon('plus') }}Record a reply</a>
+  <a class="btn primary" href="{{ url_for('purchasing.quotation_new', ref_id=rfq.ref_id) }}">Record a reply</a>
   {% endif %}
-  <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=rfq.ref_id) }}">{{ m.icon('back') }}Back</a>
+  <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=rfq.ref_id) }}">Back</a>
 </div>
 {% endblock %}

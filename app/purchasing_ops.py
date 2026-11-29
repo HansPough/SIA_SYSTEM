@@ -295,7 +295,7 @@ def get_ref(ref_id, user):
     head["has_open"] = any(ln["open"] > 0 for ln in head["lines"])
     head["rfq_rows"] = _b().all(
         "SELECT rq.id AS rfq_id, rq.rfq_no, rq.status AS rfq_status, rq.reply_deadline, "
-        "s.id AS supplier_id, s.supplier_name, rs.sent_at, rs.replied_at, "
+        "s.id AS supplier_id, s.supplier_name, rs.sent_at, rs.replied_at, rs.declined_at, "
         "(SELECT q.total_amount FROM quotations q WHERE q.rfq_id = rq.id AND q.supplier_id = s.id) AS total_quoted, "
         "(SELECT q.id FROM quotations q WHERE q.rfq_id = rq.id AND q.supplier_id = s.id) AS quotation_id, "
         "(SELECT COUNT(*) FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
@@ -597,7 +597,8 @@ def _rfq_round(rfq, suppliers, n_items):
     for s in suppliers:
         s["n_items"] = n_items
         s["covers_all"] = bool(s["quotation_id"]) and s["n_live_lines"] >= n_items
-        s["superseded"] = bool(s["quotation_id"]) and not s["n_live_lines"]
+        s["declined"] = bool(s.get("declined_at"))
+        s["superseded"] = bool(s["quotation_id"]) and not s["n_live_lines"] and not s["declined"]
         s["quoted"] = s["total_quoted"] if s["quotation_id"] and s["n_live_lines"] else None
     comparable = [s for s in suppliers if s["covers_all"] and s["quoted"] is not None]
     lowest = min(comparable, key=lambda s: _dec(s["quoted"]), default=None)
@@ -643,7 +644,7 @@ def get_rfq(rfq_id, user):
             "WHERE ri.ref_id = :r ORDER BY i.item_name", r=rq["ref_id"])
     rq["suppliers"] = _b().all(
         "SELECT s.id AS supplier_id, s.supplier_name, s.contact_person, s.email, s.phone, s.address, "
-        "rs.sent_at, rs.replied_at, "
+        "rs.sent_at, rs.replied_at, rs.declined_at, "
         "(SELECT q.id FROM quotations q WHERE q.rfq_id = rs.rfq_id AND q.supplier_id = s.id) AS quotation_id, "
         "(SELECT q.total_amount FROM quotations q WHERE q.rfq_id = rs.rfq_id AND q.supplier_id = s.id) "
         "AS total_quoted, "
@@ -668,18 +669,6 @@ def rfq_supplier_quote(rfq_id, supplier_id):
     return {r["item_id"]: {"unit_price": _price_text(r["unit_price"]), "qty_offered": r["qty_offered"]} for r in rows}
 
 
-def next_supplier_to_quote(ref_id, current_supplier_id):
-    """After saving one reply: the next supplier of the latest RFQ that has not replied yet."""
-    rfq = _ref_rfq(ref_id)
-    if rfq is None:
-        return None
-    row = _b().one(
-        "SELECT rs.supplier_id FROM rfq_suppliers rs JOIN suppliers s ON s.id = rs.supplier_id "
-        "WHERE rs.rfq_id = :r AND rs.replied_at IS NULL AND rs.supplier_id <> :s "
-        "ORDER BY s.supplier_name LIMIT 1", r=rfq["id"], s=current_supplier_id)
-    return row["supplier_id"] if row else None
-
-
 FLOW_STEPS = ("REF", "REF approval", "RFQ", "Quotes", "PO approval", "Purchase order", "Receiving")
 
 
@@ -698,29 +687,26 @@ def ref_flow(ref, role=None):
         cur, nxt = 0, "Sign and submit this REF."
     elif status == "pending_owner":
         cur = 1
-        nxt = ("Approve or reject this replenishment form. The RFQ goes out after you approve."
-               if owner else "Waiting for the owner to approve this REF. You can send the RFQ once they do.")
+        nxt = "Approve or reject this REF." if owner else "Waiting for the owner to approve."
     elif status == "closed":
         cur, nxt = len(FLOW_STEPS), "Everything has been received."
     elif status == "receiving":
-        cur, nxt = 6, "Goods are arriving. Record each delivery under Supplier receiving."
+        cur, nxt = 6, "Record each delivery under Supplier receiving."
     elif status == "approved":
         if any(p["status"] == "draft" for p in live_pos):
             cur, nxt = 5, "Send the purchase order to the supplier."
         else:
-            cur, nxt = 5, "Wait for the supplier's delivery, then record it under Supplier receiving."
+            cur, nxt = 5, "Waiting for the supplier's delivery."
     elif status == "for_approval":
         cur = 4
-        nxt = ("Review the suppliers chosen and decide on each one." if owner
-               else "The owner is deciding which suppliers get the order. You will be notified.")
+        nxt = "Decide on each supplier." if owner else "Waiting for the owner to approve the suppliers."
     elif not ref.get("rfq"):
-        cur, nxt = 2, "Approved. Send an RFQ to suppliers, or choose a regular supplier's agreed price."
+        cur, nxt = 2, "Send an RFQ, or choose a regular supplier's agreed price."
     else:
         replied = any(r["replied_at"] for r in ref.get("rfq_rows", []))
         if ref.get("has_open"):
             cur = 3
-            nxt = ("Choose suppliers, or record more replies first." if replied
-                   else "Send the RFQ, then record each supplier's reply.")
+            nxt = "Choose suppliers, or record more replies." if replied else "Send the RFQ, then record each reply."
         else:
             cur, nxt = 4, "Waiting for the owner."
     steps = [{"label": label,
@@ -883,8 +869,9 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
             lead = _whole(lead_raw, "%s: lead time" % ref_items[rid]["item_name"])
         rows.append({"ref_item_id": rid, "item_id": ref_items[rid]["item_id"],
                      "qty": qty, "unit_price": price, "lead": lead})
-    if not rows:
-        raise InventoryError("Enter at least one item with a quantity above zero and a unit price.")
+    if not rows:        # every line is "Not offered": the supplier will not quote
+        _record_decline(user, ref, rfq, sid, supplier["supplier_name"])
+        return None, supplier["supplier_name"]
     total = _total_text(rows)
 
     existing = _b().one("SELECT id FROM quotations WHERE rfq_id = :r AND supplier_id = :s",
@@ -914,11 +901,24 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
             q=quotation_id, ri=r["ref_item_id"], i=r["item_id"], qty=r["qty"],
             p=r["unit_price"], lead=r["lead"])
     _supersede_older_lines(ref_id, sid, quotation_id)
-    _b().execute("UPDATE rfq_suppliers SET replied_at = CURRENT_TIMESTAMP "
+    _b().execute("UPDATE rfq_suppliers SET replied_at = CURRENT_TIMESTAMP, declined_at = NULL "
                  "WHERE rfq_id = :r AND supplier_id = :s", r=rfq["id"], s=sid)
     inv.write_audit(user["id"], action, "quotations", quotation_id,
                     new={"supplier": supplier["supplier_name"], "ref_no": ref["ref_no"], "total": total})
     return quotation_id, supplier["supplier_name"]
+
+
+def _record_decline(user, ref, rfq, sid, name):
+    """The supplier answered without offering anything. It counts as a reply, so nobody waits for it.
+    Prices it gave earlier on this RFQ are cleared."""
+    old = _b().one("SELECT id FROM quotations WHERE rfq_id = :r AND supplier_id = :s", r=rfq["id"], s=sid)
+    if old:
+        _b().execute("DELETE FROM quotation_items WHERE quotation_id = :q", q=old["id"])
+        _b().execute("UPDATE quotations SET total_amount = 0, recorded_by = :u, recorded_at = CURRENT_TIMESTAMP "
+                     "WHERE id = :q", u=user["id"], q=old["id"])
+    _b().execute("UPDATE rfq_suppliers SET replied_at = COALESCE(replied_at, CURRENT_TIMESTAMP), "
+                 "declined_at = CURRENT_TIMESTAMP WHERE rfq_id = :r AND supplier_id = :s", r=rfq["id"], s=sid)
+    inv.write_audit(user["id"], "decline", "rfqs", rfq["id"], new={"supplier": name, "ref_no": ref["ref_no"]})
 
 
 def _supersede_older_lines(ref_id, supplier_id, quotation_id):
