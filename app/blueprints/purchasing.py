@@ -317,14 +317,15 @@ def quotation_new(ref_id):
 
 
 @bp.route("/ref/<int:ref_id>/compare", methods=["GET", "POST"])
-@roles_required("warehouse_manager")
+@roles_required("owner")
 def ref_compare(ref_id):
+    """The owner picks the supplier for each item from the RFQ replies. Each supplier picked gets its PO."""
     user = current_user()
     try:
         data = pur.compare_data(ref_id, user)
     except InventoryError as e:
         flash(str(e), "error")
-        return redirect(url_for("purchasing.ref_list"))
+        return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
             choices = {}
@@ -332,17 +333,18 @@ def ref_compare(ref_id):
                 if k.startswith("choice_"):
                     rid = int(k[len("choice_"):])
                     choices[rid] = (request.form.get(k), request.form.get("qty_%d" % rid))
-            _first, _no, n = pur.submit_choices(user, ref_id, choices)
+            _ref_no, made = pur.choose_suppliers(user, ref_id, choices)
+            docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
+            for _name, _po_no, po_id in made:
+                docs.sign_on_action(user, "PO", po_id, "approved_by")
             inv.commit()
         except (InventoryError, ValueError) as e:
             inv.rollback()
             flash(str(e) if isinstance(e, InventoryError) else "Choose a supplier for every item.", "error")
         else:
             left = pur.get_ref(ref_id, user)["has_open"]
-            flash("Sent for approval: %d supplier%s. Each approved supplier gets its own purchase order.%s" % (
-                n, "" if n == 1 else "s",
-                " Some items are still open." if left else ""),
-                "success")
+            flash("%s.%s" % ("; ".join("%s created for %s" % (po_no, name) for name, po_no, _ in made),
+                             " Some items are still open." if left else ""), "success")
             return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     return render_template("purchasing/ref_compare.html", data=data, f=request.form)
 

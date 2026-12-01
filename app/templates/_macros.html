@@ -81,7 +81,7 @@
   <ol class="stepper">
     {% for s in flow.steps %}<li class="step {{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}><span>{{ s.label }}</span></li>{% endfor %}
   </ol>
-  {% if flow.next %}<p class="flow-next"><strong>Next:</strong> {{ flow.next }}</p>{% endif %}
+  {% if flow.next %}<p class="flow-next">{% if not flow.plain %}<strong>Next:</strong> {% endif %}{{ flow.next }}</p>{% endif %}
 </nav>
 {% endif %}
 {%- endmacro %}

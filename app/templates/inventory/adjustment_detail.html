@@ -3,6 +3,7 @@
 {% block title %}Stock Adjustment{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Adjustment</h1>{{ m.status(adj.status) }}</div>
+{{ m.stepper(progress_flow('ADJ', adj.status)) }}
 <div class="card">
 <h2>Details</h2>
 <dl class="info">

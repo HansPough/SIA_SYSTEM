@@ -50,6 +50,16 @@ restock alert ──► REF (draft ─► submitted)
 | Suppliers list | `/purchasing/suppliers` | warehouse manager, owner |
 | Supplier new / edit (with agreed prices) | `/purchasing/suppliers/new`, `/<id>/edit` | warehouse manager |
 
+## Supplier names are hidden while the owner chooses
+
+The owner sees **Supplier A, Supplier B...** (never the name, contact or email) on the compare screen, on the REF page's replies table and on the RFQ page and its documents, so the choice is made on price, quantity and lead time. The real name shows on the PO and its approval record once the PO exists. The warehouse manager always sees real names. Letters follow the order suppliers were first asked on the REF's RFQs, then regular suppliers with an agreed price. Set `MASK_SUPPLIERS=0` (environment or `.env`) to show names everywhere.
+
+The owner's bell says **REFs ready for supplier choice** when every supplier on the latest RFQ has answered and at least one gave a price. Approvals that were already waiting for a decision before this change can still be decided on the Approvals page.
+
+## Progress strips
+
+Every process shows the same numbered strip: the REF (seven steps, worded for who is looking), requisition, PO, transfer, adjustment and discrepancy. The steps come from the status alone (`app/progress.py`); a cancelled or rejected document has no strip.
+
 ## Plain forms
 
 Optional free-text boxes were removed from the creation forms: remarks on a requisition, REF, stock count, adjustment, sale, transfer assignment and the two receiving forms; terms on the RFQ and the approval screen; notes on a quotation; the per-row notes on the count sheet and the adjustment form; the customer name on a sale. The database columns are unchanged, so older records still show what was written. A reason is still asked where a rule needs one: rejecting, voiding, cancelling, dismissing an alert, dropping an item, and a transfer line sent short. PO terms can still be set on the Edit PO screen.
@@ -77,8 +87,8 @@ Documents carry no status. On screen the status stays as a small chip in the too
 
 1. The warehouse manager signs and submits the **REF**. Its status is **Waiting for owner** (`pending_owner`).
 2. The **owner approves the REF** (or rejects it with a reason, which cancels it). Approving signs the REF's "Approved by (Owner)" line and sets it to **Ready for RFQ** (`submitted`). Until then there is no RFQ, no quotation and no supplier choice for that REF.
-3. The warehouse manager sends the **RFQ**, records the replies and chooses suppliers. This is a *recommendation*.
-4. The **owner approves the supplier choice** (the PO decision) one supplier at a time. Each approved supplier gets one purchase order.
+3. The warehouse manager sends the **RFQ** and **records each supplier's reply**. Only the manager types replies; the owner can read them but not enter them.
+4. The **owner chooses the supplier** for each item from the replies. Every supplier picked gets its **PO straight away** (signed by the owner), and the manager is alerted that it is ready to send. There is no separate approval step any more; a choice made on the compare screen is the approval.
 
 * The owner finds REFs waiting in **Approvals** (a section at the top), in the sidebar badge and in the dashboard "Approvals" tile.
 * REFs already past `draft` when migration 021 ran stay as they are and are treated as already approved. Nothing in flight stops.

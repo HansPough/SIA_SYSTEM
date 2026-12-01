@@ -17,6 +17,8 @@ from . import live as live_state
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    from . import purchasing_ops
+    purchasing_ops.MASK_SUPPLIERS = app.config["MASK_SUPPLIERS"]
     db.init_app(app)
     # Updated styling and navigation must get new URLs after a deployment.
     asset_versions = {
@@ -101,7 +103,7 @@ def create_app():
                 groups[-1]["items"].append((label, endpoint))
         for g_ in groups:
             g_["count"] = sum(counts.get(endpoint, 0) for _l, endpoint in g_["items"])
-        attention = [(BELL_WORDS.get(endpoint, label), endpoint, counts[endpoint]) for label, endpoint in entries
+        attention = [(BELL_WORDS.get((role, endpoint), label), endpoint, counts[endpoint]) for label, endpoint in entries
                      if label != "--" and counts.get(endpoint)]
         return {
             "asset_versions": asset_versions,
@@ -195,6 +197,9 @@ def create_app():
             return "{:,.2f}".format(float(value or 0))
         except (TypeError, ValueError):
             return "" if value is None else str(value)
+
+    from . import progress
+    app.jinja_env.globals["progress_flow"] = progress.flow
 
     @app.template_filter("peso")
     def peso_filter(value):

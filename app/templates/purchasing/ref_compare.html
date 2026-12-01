@@ -23,7 +23,7 @@
   {% endfor %}
 </div>
 {% endif %}
-<div class="note">The owner approves each supplier before a PO is created.</div>
+{% if data.masked %}<div class="note">Supplier names are hidden until the PO is created.</div>{% endif %}
 
 {% for l in data.lines %}
 <section class="item-card" data-item-row>
@@ -101,7 +101,7 @@
 </div>
 
 <div class="actions">
-  <button type="submit" class="btn primary">Send for approval</button>
+  <button type="submit" class="btn primary">Create PO</button>
   <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 </div>
 </form>

@@ -28,9 +28,16 @@ def summary(user):
         "open_discrepancies": 0, "active_alerts": 0, "incoming_deliveries": 0,
         "rf_queue": 0, "transfers_to_move": 0, "assigned_transfers": 0,
         "pos_waiting_delivery": 0, "my_pending_adjustments": 0, "active_restock_alerts": 0,
-        "pos_ready_to_send": 0, "refs_ready_for_rfq": 0,
+        "pos_ready_to_send": 0, "refs_ready_for_rfq": 0, "refs_to_choose": 0,
     }
     if role == "owner":
+        # An RFQ where every supplier has answered and at least one gave a price: time to choose.
+        out["refs_to_choose"] = _count(
+            "SELECT COUNT(*) AS n FROM replenishments r WHERE r.status = 'rfq_sent' "
+            "AND EXISTS (SELECT 1 FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
+            "            JOIN rfqs f ON f.id = q.rfq_id WHERE f.ref_id = r.id AND qi.superseded_at IS NULL) "
+            "AND NOT EXISTS (SELECT 1 FROM rfq_suppliers rs WHERE rs.replied_at IS NULL "
+            "                AND rs.rfq_id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id))")
         # Everything waiting for the owner's say: REFs to approve, and supplier choices to decide.
         out["pending_approvals"] = (
             _count("SELECT COUNT(*) AS n FROM purchase_approvals WHERE decision = 'pending'")

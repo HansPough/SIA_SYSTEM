@@ -11,8 +11,9 @@ from . import inventory_service as inv
 
 # What the bell says when the menu label alone would not tell you what is waiting.
 BELL_WORDS = {
-    "purchasing.po_list": "POs ready to send",
-    "purchasing.ref_list": "REFs ready for RFQ",
+    ("warehouse_manager", "purchasing.po_list"): "POs ready to send",
+    ("warehouse_manager", "purchasing.ref_list"): "REFs ready for RFQ",
+    ("owner", "purchasing.ref_list"): "REFs ready for supplier choice",
 }
 
 
@@ -37,6 +38,7 @@ def counts(user):
 
     if role == "owner":
         put("purchasing.approval_list", s["pending_approvals"])
+        put("purchasing.ref_list", s["refs_to_choose"])
         put("documents.to_sign", len(docs.pending_signatures(user)))
         put("delivery.discrepancy_list", s["open_discrepancies"] + _open_variances(user))
     elif role == "shop_manager":

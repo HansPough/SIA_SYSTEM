@@ -125,8 +125,8 @@
   {% if wm and ref.status == 'submitted' and not ref.rfq %}
   <a class="btn primary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">Create RFQ</a>
   {% endif %}
-  {% if wm and open_stage and ref.has_open %}
-  <a class="btn {{ 'secondary' if (ref.status == 'submitted' and not ref.rfq) else 'primary' }}" href="{{ url_for('purchasing.ref_compare', ref_id=ref.id) }}">Choose suppliers</a>
+  {% if current_role == 'owner' and open_stage and ref.has_open %}
+  <a class="btn primary" href="{{ url_for('purchasing.ref_compare', ref_id=ref.id) }}">Choose suppliers</a>
   {% endif %}
   {% if wm and ref.status == 'draft' %}
   <form method="post">
