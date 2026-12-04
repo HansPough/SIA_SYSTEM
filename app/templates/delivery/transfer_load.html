@@ -3,7 +3,7 @@
 {% block title %}Load transfer {{ ts.ts_no }}{% endblock %}
 {% block content %}
 <div class="page-head no-print"><h1>Load transfer</h1>{{ m.status('assigned') }}</div>
-{% include 'print/_document_body.html' %}
+{% set hide_doc_status = true %}{% include 'print/_document_body.html' %}
 <form method="post" class="card no-print">
 
 <h2>Items</h2>

@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
+{% import '_macros.html' as m %}
 {% block title %}Purchase Order {{ po.po_no }}{% endblock %}
 {% block content %}
+{{ m.stepper(progress_flow('PO', po.status)) }}
 <div class="doc-split">
 <div class="doc-main">
 {% set d = load_document('PO', po.id) %}

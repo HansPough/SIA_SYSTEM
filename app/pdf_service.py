@@ -118,8 +118,7 @@ def _header(doc, company, st):
                 "brand", parent=st["base"], fontSize=13, leading=16))]
     right = [Paragraph(_t(doc["title"]), st["right_b"]),
              Paragraph(_t(doc["doc_no"]), ParagraphStyle("no", parent=st["right_b"], fontSize=12, leading=15)),
-             Paragraph("Date: %s" % _t(doc["date"]), st["right"]),
-             Paragraph("Status: %s" % _t(doc["status"]), st["right"])]
+             Paragraph("Date: %s" % _t(doc["date"]), st["right"])]
     t = Table([[logo, left, right]], colWidths=[26 * mm, CONTENT_W - 26 * mm - 62 * mm, 62 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                            ("LINEBELOW", (0, 0), (-1, 0), 1.6, INK),
@@ -194,6 +193,11 @@ def _qty_items_table(doc, st):
     return t
 
 
+def _amount_text(value):
+    """A price or amount for a table cell; a dash when there is none yet (an RFQ with no reply)."""
+    return "–" if value is None else "{:,.2f}".format(float(value or 0))
+
+
 def _items_table(doc, st):
     if doc.get("qty_columns"):
         return _qty_items_table(doc, st)
@@ -204,8 +208,8 @@ def _items_table(doc, st):
         row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(_t(it.get("name")), st["cell"]),
                Paragraph(_t(it.get("qty")), st["right"])]
         if prices:
-            row += [Paragraph(_t("{:,.2f}".format(float(it.get("price") or 0))), st["right"]),
-                    Paragraph(_t("{:,.2f}".format(float(it.get("amount") or 0))), st["right"])]
+            row += [Paragraph(_t(_amount_text(it.get("price"))), st["right"]),
+                    Paragraph(_t(_amount_text(it.get("amount"))), st["right"])]
         row.append(Paragraph(_t(it.get("note") or ""), st["cell"]))
         rows.append(row)
     if not doc["lines"]:

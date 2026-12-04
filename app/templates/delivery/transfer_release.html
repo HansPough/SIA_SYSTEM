@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head no-print"><h1>Release transfer</h1>{{ m.status('loaded') }}</div>
 <p class="note no-print">Items leave warehouse stock and become <strong>in transit</strong>.</p>
-{% include 'print/_document_body.html' %}
+{% set hide_doc_status = true %}{% include 'print/_document_body.html' %}
 <form method="post" class="card no-print">
 {% if driver_sig %}
 <div class="signing-box">

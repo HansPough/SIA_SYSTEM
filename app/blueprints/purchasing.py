@@ -158,16 +158,16 @@ def ref_new():
                 _lines("item_id[]", "qty_requested[]", "reason[]"),
                 request.form.get("action") == "submit_ref",
                 alert_id=alert["id"] if alert else None)
-            if status == "submitted":      # sending the form signs it, in the same save
+            if status == "pending_owner":      # sending the form signs it, in the same save
                 docs.sign_on_action(user, "REF", ref_id, "prepared_by")
             inv.commit()
         except InventoryError as e:
             inv.rollback()
             flash(str(e), "error")
         else:
-            if status == "submitted":
-                flash("%s signed and submitted.%s" % (ref_no, " Alert completed."
-                                                      if alert else ""), "success")
+            if status == "pending_owner":
+                flash("%s signed and sent to the owner for approval.%s" % (ref_no, " Alert completed."
+                                                                          if alert else ""), "success")
             else:
                 flash("%s saved as draft." % ref_no, "success")
             return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
@@ -198,10 +198,27 @@ def ref_detail(ref_id):
                 inv.rollback()
                 flash(str(e), "error")
             else:
-                flash("%s signed and submitted." % ref_no, "success")
+                flash("%s signed and sent to the owner for approval." % ref_no, "success")
+        elif user["role"] == "owner" and request.form.get("action") in ("approve_ref", "reject_ref"):
+            try:
+                if request.form["action"] == "approve_ref":
+                    ref_no = pur.approve_ref(user, ref_id, request.form.get("remarks"))
+                    docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
+                    msg = "%s approved." % ref_no
+                else:
+                    ref_no = pur.reject_ref(user, ref_id, request.form.get("remarks"))
+                    msg = "%s rejected." % ref_no
+                inv.commit()
+            except InventoryError as e:
+                inv.rollback()
+                flash(str(e), "error")
+            else:
+                flash(msg, "success")
+                return redirect(url_for("purchasing.approval_list"))
         return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     can_cancel, _why = pur.can_cancel(user, ref)
-    return render_template("purchasing/ref_detail.html", ref=ref, can_cancel=can_cancel)
+    return render_template("purchasing/ref_detail.html", ref=ref, can_cancel=can_cancel,
+                           flow=pur.ref_flow(ref, user["role"]))
 
 
 @bp.route("/ref/<int:ref_id>/cancel", methods=["GET", "POST"])
@@ -243,17 +260,30 @@ def rfq_new(ref_id):
         return redirect(url_for("purchasing.ref_list"))
     if request.method == "POST":
         try:
-            rfq_no, n = pur.create_rfq(user, ref_id, request.form.getlist("supplier_ids[]"),
-                                       request.form.get("reply_deadline"), request.form.get("terms"))
+            rfq_no, n, rfq_id = pur.create_rfq(user, ref_id, request.form.getlist("supplier_ids[]"),
+                                               request.form.get("reply_deadline"), request.form.get("terms"))
+            docs.sign_on_action(user, "RFQ", rfq_id, "prepared_by")     # signed in the same save
             inv.commit()
         except InventoryError as e:
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("%s recorded as sent to %d supplier(s)." % (rfq_no, n), "success")
-            return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
+            flash("%s created for %d supplier%s." % (rfq_no, n, "" if n == 1 else "s"), "success")
+            return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=rfq_id))
     return render_template("purchasing/rfq_new.html", data=data, f=request.form,
                            next_no=inv.peek_doc_no("RFQ"))
+
+
+@bp.route("/ref/<int:ref_id>/rfq/<int:rfq_id>")
+@roles_required("warehouse_manager", "owner")
+def rfq_detail(ref_id, rfq_id):
+    """The RFQ document first; below it who was asked, who replied and what to do next."""
+    user = current_user()
+    rfq = pur.get_rfq(rfq_id, user)
+    if rfq is None or rfq["ref_id"] != ref_id:
+        return render_template("404.html"), 404
+    return render_template("purchasing/rfq_detail.html", rfq=rfq,
+                           supplier_id=request.args.get("supplier", type=int))
 
 
 @bp.route("/ref/<int:ref_id>/quotation/new", methods=["GET", "POST"])
@@ -270,7 +300,7 @@ def quotation_new(ref_id):
         return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
-            _qid, supplier_name = pur.save_quotation(
+            qid, supplier_name = pur.save_quotation(
                 user, ref_id, request.form.get("supplier_id"), request.form.get("quotation_ref"),
                 request.form.get("quotation_date"), request.form.get("valid_until"),
                 request.form.get("notes"),
@@ -280,21 +310,22 @@ def quotation_new(ref_id):
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("Quotation from %s saved." % supplier_name, "success")
-            return redirect(url_for("purchasing.quotation_new", ref_id=ref_id,
-                                    supplier_id=request.form.get("supplier_id")))
+            flash("Quotation from %s saved." % supplier_name if qid else "%s will not quote." % supplier_name,
+                  "success")
+            return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=data["rfq"]["id"]))
     return render_template("purchasing/quotation_new.html", data=data, f=request.form)
 
 
 @bp.route("/ref/<int:ref_id>/compare", methods=["GET", "POST"])
-@roles_required("warehouse_manager")
+@roles_required("owner")
 def ref_compare(ref_id):
+    """The owner picks the supplier for each item from the RFQ replies. Each supplier picked gets its PO."""
     user = current_user()
     try:
         data = pur.compare_data(ref_id, user)
     except InventoryError as e:
         flash(str(e), "error")
-        return redirect(url_for("purchasing.ref_list"))
+        return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
             choices = {}
@@ -302,17 +333,18 @@ def ref_compare(ref_id):
                 if k.startswith("choice_"):
                     rid = int(k[len("choice_"):])
                     choices[rid] = (request.form.get(k), request.form.get("qty_%d" % rid))
-            _first, _no, n = pur.submit_choices(user, ref_id, choices)
+            _ref_no, made = pur.choose_suppliers(user, ref_id, choices)
+            docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
+            for _name, _po_no, po_id in made:
+                docs.sign_on_action(user, "PO", po_id, "approved_by")
             inv.commit()
         except (InventoryError, ValueError) as e:
             inv.rollback()
             flash(str(e) if isinstance(e, InventoryError) else "Choose a supplier for every item.", "error")
         else:
             left = pur.get_ref(ref_id, user)["has_open"]
-            flash("Sent for approval: %d supplier%s. Each approved supplier gets its own purchase order.%s" % (
-                n, "" if n == 1 else "s",
-                " Some items are still open." if left else ""),
-                "success")
+            flash("%s.%s" % ("; ".join("%s created for %s" % (po_no, name) for name, po_no, _ in made),
+                             " Some items are still open." if left else ""), "success")
             return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     return render_template("purchasing/ref_compare.html", data=data, f=request.form)
 
@@ -360,9 +392,11 @@ def ref_drop(ref_id):
 @bp.route("/approvals")
 @roles_required("owner", "warehouse_manager")
 def approval_list():
-    res = pur.list_approvals(current_user(), request.args.get("decision", ""),
+    user = current_user()
+    res = pur.list_approvals(user, request.args.get("decision", ""),
                              request.args.get("q", ""), _page())
-    return render_template("purchasing/approval_list.html", res=res, f=request.args)
+    return render_template("purchasing/approval_list.html", res=res, f=request.args,
+                           refs_to_approve=pur.list_refs_to_approve(user))
 
 
 @bp.route("/approvals/<int:approval_id>", methods=["GET", "POST"])

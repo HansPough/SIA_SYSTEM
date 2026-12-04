@@ -17,6 +17,8 @@ from . import live as live_state
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    from . import purchasing_ops
+    purchasing_ops.MASK_SUPPLIERS = app.config["MASK_SUPPLIERS"]
     db.init_app(app)
     # Updated styling and navigation must get new URLs after a deployment.
     asset_versions = {
@@ -79,6 +81,7 @@ def create_app():
 
     @app.context_processor
     def inject_layout():
+        from .nav_ops import BELL_WORDS
         role = session.get("role")
         # Pick the most specific menu URL so detail and edit screens keep their
         # parent navigation item highlighted (including nested create pages).
@@ -100,7 +103,7 @@ def create_app():
                 groups[-1]["items"].append((label, endpoint))
         for g_ in groups:
             g_["count"] = sum(counts.get(endpoint, 0) for _l, endpoint in g_["items"])
-        attention = [(label, endpoint, counts[endpoint]) for label, endpoint in entries
+        attention = [(BELL_WORDS.get((role, endpoint), label), endpoint, counts[endpoint]) for label, endpoint in entries
                      if label != "--" and counts.get(endpoint)]
         return {
             "asset_versions": asset_versions,
@@ -146,12 +149,12 @@ def create_app():
         return out
 
     @app.template_global("load_document")
-    def load_document(doc_type, doc_id):
+    def load_document(doc_type, doc_id, supplier_id=None):
         """The printable document for a form, or None. Every form page shows its document first."""
         from . import document_ops as docs
         from .session_user import current_user
         try:
-            return docs.load(doc_type, doc_id, current_user())
+            return docs.load(doc_type, doc_id, current_user(), supplier_id=supplier_id)
         except Exception:
             app.logger.warning("Document %s %s unavailable", doc_type, doc_id, exc_info=True)
             return None
@@ -194,6 +197,27 @@ def create_app():
             return "{:,.2f}".format(float(value or 0))
         except (TypeError, ValueError):
             return "" if value is None else str(value)
+
+    from . import progress
+    app.jinja_env.globals["progress_flow"] = progress.flow
+
+    @app.template_filter("peso")
+    def peso_filter(value):
+        """A price with its currency, for the places where the amount is the point (quotes)."""
+        try:
+            return "\u20b1{:,.2f}".format(float(value))
+        except (TypeError, ValueError):
+            return "\u2013"
+
+    @app.template_filter("day")
+    def day_filter(value):
+        """'Nov 25', or 'Nov 25, 2025' when it is not this year. A dash for nothing."""
+        text = str(value or "")[:10]
+        try:
+            d = datetime.date.fromisoformat(text)
+        except ValueError:
+            return "\u2013"
+        return d.strftime("%b ") + str(d.day) + ("" if d.year == datetime.date.today().year else ", %d" % d.year)
 
     @app.errorhandler(400)
     def bad_request(_e):

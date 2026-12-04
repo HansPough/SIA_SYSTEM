@@ -285,7 +285,7 @@ class DocumentFirstTests(Base):
         self.assertIn(doc_no_prefix, html)
         self.assertIn("Signatures", html)
         self.assertNotIn(">View document<", html)
-        self.assertIn("Progress and details" if "Progress" in html else "Form details", html)
+        self.assertIn("Progress and details" if "Progress" in html else "History", html)
 
     def test_po_and_ref_pages_open_on_the_document(self):
         self.chain()
@@ -297,7 +297,7 @@ class DocumentFirstTests(Base):
         ref = page(self.c.get("/purchasing/ref/1"))
         self.assertIn('class="card doc"', ref); self.assertIn("Replenishment Form", ref)
         self.assertNotIn(">View document<", ref)
-        self.assertIn("Form details", ref)
+        self.assertIn("<summary>History</summary>", ref)
         self.assertIn("Download PDF", ref)
 
     def test_receiving_memo_and_ar_open_on_the_document(self):
@@ -372,7 +372,7 @@ class DocumentButtonStandardTests(Base):
         self.chain()
         self.login("owner")
         html = page(self.c.get("/purchasing/po/1"))
-        self.assertRegex(html, r'<a class="btn small" href="/documents/PO/1\.pdf" download>Download PDF</a>')
+        self.assertRegex(html, r'<a class="btn small" href="/documents/PO/1\.pdf" download>(<svg[^>]*>.*?</svg>)?Download PDF</a>')
         r = self.c.get("/documents/PO/1.pdf")
         self.assertEqual(r.mimetype, "application/pdf")
         self.assertIn("PO-", r.headers["Content-Disposition"])

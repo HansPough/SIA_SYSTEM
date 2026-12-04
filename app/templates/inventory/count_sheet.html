@@ -39,10 +39,9 @@
 </div>
 {% set posted_ids = f.getlist('item_id[]') %}
 {% set posted_qtys = f.getlist('qty_actual[]') %}
-{% set posted_notes = f.getlist('item_note[]') %}
 <div class="table-wrap"><table class="data count-table" data-allow-empty>
-<colgroup><col><col class="w-onhand"><col class="w-qty"><col class="w-note"><col class="w-act"></colgroup>
-<thead><tr><th>Item</th><th class="num">On hand</th><th class="num">Counted</th><th>Count note</th><th></th></tr></thead>
+<colgroup><col><col class="w-onhand"><col class="w-qty"><col class="w-act"></colgroup>
+<thead><tr><th>Item</th><th class="num">On hand</th><th class="num">Counted</th><th></th></tr></thead>
 <tbody id="count-lines">
 {% if posted_ids %}
 {% for iid in posted_ids %}
@@ -51,18 +50,14 @@
   <td><span data-name>{{ item.item_name if item else '' }}</span><small data-code>{{ item.item_code if item else '' }}</small><input type="hidden" name="item_id[]" value="{{ iid }}"></td>
   <td class="num" data-onhand>{{ item.on_hand if item else '' }}</td>
   <td><input type="number" min="0" name="qty_actual[]" value="{{ posted_qtys[loop.index0] if posted_qtys|length > loop.index0 else '' }}"></td>
-  <td><input type="text" name="item_note[]" maxlength="200" placeholder="note (optional)" value="{{ posted_notes[loop.index0] if posted_notes|length > loop.index0 else '' }}"></td>
   <td class="row-actions"><button type="button" class="btn small ghost" data-remove-row>Remove</button></td>
 </tr>
 {% endfor %}
 {% else %}
-<tr data-empty-row><td colspan="5" class="muted">Search above and add the items you counted.</td></tr>
+<tr data-empty-row><td colspan="4" class="muted">Search above and add the items you counted.</td></tr>
 {% endif %}
 </tbody>
 </table></div>
-<div class="grid">
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
-</div>
 <div class="actions">
   <button type="submit" class="btn primary">Save count</button>
   <a class="btn ghost" href="{{ url_for('inventory.stock_list') }}">Back</a>
@@ -74,7 +69,6 @@
     <td><span data-name></span><small data-code></small><input type="hidden" name="item_id[]"></td>
     <td class="num" data-onhand></td>
     <td><input type="number" min="0" name="qty_actual[]"></td>
-    <td><input type="text" name="item_note[]" maxlength="200" placeholder="note (optional)"></td>
     <td class="row-actions"><button type="button" class="btn small ghost" data-remove-row>Remove</button></td>
   </tr>
 </template>

@@ -179,29 +179,29 @@ class StockCountTests(Base):
         self.assertEqual(items["TIR-0001"]["rack"], "A1")
         self.assertEqual(items["TIR-0002"]["on_hand"], 0)                 # nothing at this shop, still loadable
 
-    def test_count_detail_and_review_name_the_item_field_count_note(self):
+    def test_a_remarks_column_shows_only_when_an_adjustment_has_remarks(self):
         self.login("shopstaff")
-        r = self.c.post("/inventory/count", data={
-            "location": str(SHOP), "remarks": "cycle count",
-            "item_id[]": [str(A)], "qty_actual[]": ["8"], "item_note[]": ["one missing"]})
-        adj_id = int(r.headers["Location"].rstrip("/").split("/")[-1])
+        plain = self.c.post("/inventory/count", data={
+            "location": str(SHOP), "item_id[]": [str(A)], "qty_actual[]": ["8"]})
+        old = self.c.post("/inventory/count", data={           # an older entry that did carry a note
+            "location": str(SHOP), "item_id[]": [str(A)], "qty_actual[]": ["7"], "item_note[]": ["one missing"]})
+        ids = [int(r.headers["Location"].rstrip("/").split("/")[-1]) for r in (plain, old)]
         self.login("shopmgr")
-        for url in ("/inventory/adjustments/%d" % adj_id, "/inventory/adjustments/%d/review" % adj_id):
-            page = self.c.get(url).get_data(as_text=True)
-            self.assertIn("Count note", page)                             # not the generic "Remarks"
-            self.assertIn("one missing", page)                            # the staff note is visible to the manager
+        for url in ("/inventory/adjustments/%d", "/inventory/adjustments/%d/review"):
+            page = self.c.get(url % ids[0]).get_data(as_text=True)
+            self.assertNotIn("<th>Remarks</th>", page)                    # nothing to show: no empty column
+            page = self.c.get(url % ids[1]).get_data(as_text=True)
+            self.assertIn("<th>Remarks</th>", page)
+            self.assertIn("one missing", page)                            # kept and visible to the manager
 
-    def test_count_sheet_keeps_the_rows_and_remarks_when_an_entry_is_invalid(self):
+    def test_count_sheet_keeps_the_rows_when_an_entry_is_invalid(self):
         self.login("shopstaff")
         page = self.c.post("/inventory/count", data={
-            "location": str(SHOP), "remarks": "month end count",
-            "item_id[]": [str(A)], "qty_actual[]": ["abc"], "item_note[]": ["one missing"]}).get_data(as_text=True)
+            "location": str(SHOP), "item_id[]": [str(A)], "qty_actual[]": ["abc"]}).get_data(as_text=True)
         self.assertIn("whole number", page)
         self.assertIn("TIR-0001", page)                                   # the row is still on the sheet
         self.assertIn('value="%d"' % A, page)
-        self.assertIn("value=\"one missing\"", page)
-        self.assertIn("month end count", page)                            # the remark is kept
-        self.assertNotIn("why this count was done", page)                 # no helper text under Remarks
+        self.assertNotIn("item_note", page)                               # no per-row note box
 
 
 class VoidTests(Base):

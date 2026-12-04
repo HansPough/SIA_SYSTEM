@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}{{ rfq.rfq_no }}{% endblock %}
+{% block content %}
+{% set wm = current_role == 'warehouse_manager' %}
+{% set can_quote = wm and rfq.is_latest and rfq.ref_status in ['submitted', 'rfq_sent'] %}
+<div class="page-head no-print">
+  <h1>{{ rfq.rfq_no }}</h1>
+</div>
+
+<div class="card flow no-print">
+  <p class="flow-next"><strong>Next:</strong>
+  {% if rfq.suppliers and rfq.n_replied >= rfq.suppliers|length %}All suppliers have replied.
+  {% else %}{{ rfq.n_replied }} of {{ rfq.suppliers|length }} suppliers have replied.{% endif %}</p>
+</div>
+
+<div class="doc-split">
+<div class="doc-main">
+  {% if supplier_id %}
+  <div class="note no-print">Copy for one supplier. <a href="{{ url_for('purchasing.rfq_detail', ref_id=rfq.ref_id, rfq_id=rfq.id) }}">Show all suppliers</a></div>
+  {% endif %}
+  {% set d = load_document('RFQ', rfq.id, supplier_id) %}
+  {% if d %}{% include 'print/_document_body.html' %}{% endif %}
+</div>
+
+<aside class="doc-side">
+<div class="card no-print">
+  <h2>Suppliers</h2>
+  {% import 'purchasing/_rfq_replies.html' as rr %}
+  <div class="table-wrap">{{ rr.replies_table(rfq.round, rfq.ref_id, can_quote, true, supplier_id) }}</div>
+</div>
+
+<details class="card no-print" open><summary>History</summary>
+<ul class="timeline">
+  {% for e in load_lifecycle('RFQ', rfq.id) %}
+  <li><span class="when">{{ e.when }}</span><span class="what">{{ e.what }}</span><span class="who">{{ e.who }}</span></li>
+  {% else %}<li class="muted">No events yet.</li>{% endfor %}
+</ul>
+</details>
+</aside>
+</div>
+
+<div class="actions no-print">
+  <span class="spacer"></span>
+  {% if can_quote %}
+  <a class="btn primary" href="{{ url_for('purchasing.quotation_new', ref_id=rfq.ref_id) }}">Record a reply</a>
+  {% endif %}
+  <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=rfq.ref_id) }}">Back</a>
+</div>
+{% endblock %}

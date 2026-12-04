@@ -2,6 +2,7 @@
 {% import '_macros.html' as m %}
 {% block title %}Requisition {{ rf.rf_no }}{% endblock %}
 {% block content %}
+{{ m.stepper(progress_flow('RF', rf.status)) }}
 <div class="doc-split">
 <div class="doc-main">
 {% include 'print/_document_body.html' %}

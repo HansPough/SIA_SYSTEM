@@ -297,10 +297,13 @@ CREATE TABLE replenishments (            -- REF
     warehouse_id    INTEGER NOT NULL REFERENCES locations(id),
     notification_id INTEGER REFERENCES notifications(id),
     status          VARCHAR(20) NOT NULL DEFAULT 'draft'
-                    CHECK (status IN ('draft', 'submitted', 'rfq_sent', 'for_approval', 'approved', 'receiving', 'closed', 'cancelled')),
+                    CHECK (status IN ('draft', 'pending_owner', 'submitted', 'rfq_sent', 'for_approval', 'approved', 'receiving', 'closed', 'cancelled')),
     created_by      INTEGER NOT NULL REFERENCES users(id),
     remarks         TEXT,
     cancel_reason   TEXT,
+    owner_decided_by INTEGER REFERENCES users(id),   -- the owner's decision on the REF itself (migration 021)
+    owner_decided_at TIMESTAMPTZ,
+    owner_remarks    TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     submitted_at    TIMESTAMPTZ,
     closed_at       TIMESTAMPTZ,
@@ -338,7 +341,17 @@ CREATE TABLE rfq_suppliers (
     supplier_id  INTEGER NOT NULL REFERENCES suppliers(id),
     sent_at      TIMESTAMPTZ,
     replied_at   TIMESTAMPTZ,
+    declined_at  TIMESTAMPTZ,   -- the supplier answered that it will not quote (migration 022)
     PRIMARY KEY (rfq_id, supplier_id)
+);
+
+-- The items one RFQ asks about, frozen when the RFQ is created (migration 020).
+CREATE TABLE rfq_items (
+    rfq_id                INTEGER NOT NULL REFERENCES rfqs(id) ON DELETE CASCADE,
+    replenishment_item_id INTEGER NOT NULL REFERENCES replenishment_items(id),
+    item_id               INTEGER NOT NULL REFERENCES items(id),
+    qty_requested         INTEGER NOT NULL CHECK (qty_requested > 0),
+    PRIMARY KEY (rfq_id, replenishment_item_id)
 );
 
 -- Suppliers reply by email. The warehouse manager records the reply here.
@@ -562,7 +575,7 @@ CREATE TABLE audit_log (
 
 CREATE TABLE document_signatures (
     id             INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    doc_type       VARCHAR(10) NOT NULL CHECK (doc_type IN ('RF', 'REF', 'PO', 'TS', 'AR', 'RM', 'DR')),
+    doc_type       VARCHAR(10) NOT NULL CHECK (doc_type IN ('RF', 'REF', 'RFQ', 'PO', 'TS', 'AR', 'RM', 'DR')),
     doc_id         INTEGER NOT NULL,
     slot           VARCHAR(30) NOT NULL,
     signer_user_id INTEGER REFERENCES users(id),
@@ -647,6 +660,7 @@ CREATE INDEX ix_adjustments_status      ON stock_adjustments (status);
 CREATE INDEX ix_ref_status              ON replenishments (status);
 CREATE INDEX ix_ref_items_ref           ON replenishment_items (ref_id);
 CREATE INDEX ix_rfq_ref                 ON rfqs (ref_id);
+CREATE INDEX ix_rfq_items_rfq            ON rfq_items (rfq_id);
 CREATE INDEX ix_quotation_items_q       ON quotation_items (quotation_id);
 CREATE INDEX ix_approvals_decision      ON purchase_approvals (decision);
 CREATE INDEX ix_purchase_approval_items_approval ON purchase_approval_items (approval_id);

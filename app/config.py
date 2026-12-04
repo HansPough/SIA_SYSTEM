@@ -17,6 +17,9 @@ class Config:
     # (It used to default to ON, which would let anyone open /dev/role/owner on a server
     # that was missing this setting.)
     DEV_LOGIN = os.getenv("DEV_LOGIN", "0") == "1"
+    # Hide supplier names from the owner while choosing a supplier ("Supplier A", "Supplier B"). The name shows
+    # once the PO exists. Set MASK_SUPPLIERS=0 to show names everywhere.
+    MASK_SUPPLIERS = os.getenv("MASK_SUPPLIERS", "1") == "1"
 
     # Browser session hardening. Set SESSION_COOKIE_SECURE=1 when the site is
     # served over HTTPS; keep it 0 for local http://127.0.0.1.

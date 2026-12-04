@@ -10,7 +10,6 @@
   <div class="field span-1"><label for="reason">Reason<span class="req">*</span></label>
     <select id="reason" name="reason"><option value="">-- select --</option>{% for r in ['Damaged', 'Lost', 'Delivery variance', 'Other'] %}<option {{ 'selected' if f.get('reason') == r }}>{{ r }}</option>{% endfor %}</select></div>
   {{ m.field('Linked AR no. (optional)', 'ar_no', 'text', value=f.get('ar_no', '')) }}
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 
 <div class="item-add">
@@ -23,9 +22,9 @@
   <span class="muted" id="adjust-hint"></span>
 </div>
 <div class="table-wrap"><table class="data" data-allow-empty>
-<thead><tr><th>Item</th><th class="num">System qty</th><th class="num">Actual qty</th><th class="num">Difference</th><th>Remarks</th><th></th></tr></thead>
+<thead><tr><th>Item</th><th class="num">System qty</th><th class="num">Actual qty</th><th class="num">Difference</th><th></th></tr></thead>
 <tbody id="adjust-lines">
-<tr data-empty-row><td colspan="6" class="muted">Search above and add only the items that need adjusting.</td></tr>
+<tr data-empty-row><td colspan="5" class="muted">Search above and add only the items that need adjusting.</td></tr>
 </tbody>
 </table></div>
 <div class="actions">
@@ -41,7 +40,6 @@
     <td class="num" data-system></td>
     <td><input type="number" min="0" name="qty_actual[]" data-diff></td>
     <td><input type="number" name="qty_diff[]" readonly></td>
-    <td><input type="text" name="item_remarks[]"></td>
     <td class="row-actions"><button type="button" class="btn small ghost" data-remove-row>Remove</button></td>
   </tr>
 </template>

@@ -3,7 +3,7 @@
 {% block title %}Review RF{% endblock %}
 {% block content %}
 <div class="page-head no-print"><h1>Review requisition</h1>{{ m.status(rf.status) }}</div>
-{% include 'print/_document_body.html' %}
+{% set hide_doc_status = true %}{% include 'print/_document_body.html' %}
 <form method="post" class="card">
 {% if not can_reserve %}<details><summary>Reservation details</summary>{% else %}<h2>Stock to reserve</h2>{% endif %}
 <div class="table-wrap"><table class="data">

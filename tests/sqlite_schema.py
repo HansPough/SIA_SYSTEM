@@ -75,13 +75,15 @@ CREATE TABLE supplier_items (id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id I
   valid_from TEXT, valid_to TEXT, UNIQUE (supplier_id, item_id, valid_from));
 CREATE TABLE replenishments (id INTEGER PRIMARY KEY AUTOINCREMENT, ref_no TEXT UNIQUE, warehouse_id INTEGER, notification_id INTEGER,
   status TEXT DEFAULT 'draft', created_by INTEGER, remarks TEXT, cancel_reason TEXT,
+  owner_decided_by INTEGER, owner_decided_at TEXT, owner_remarks TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, submitted_at TEXT, closed_at TEXT);
 CREATE TABLE replenishment_items (id INTEGER PRIMARY KEY AUTOINCREMENT, ref_id INTEGER, item_id INTEGER, qty_requested INTEGER,
   qty_received INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'below_rop', rf_id INTEGER,
   qty_dropped INTEGER NOT NULL DEFAULT 0, dropped_reason TEXT, UNIQUE (ref_id, item_id));
 CREATE TABLE rfqs (id INTEGER PRIMARY KEY AUTOINCREMENT, rfq_no TEXT UNIQUE, ref_id INTEGER, reply_deadline TEXT, terms TEXT,
   status TEXT DEFAULT 'draft', created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, sent_at TEXT);
-CREATE TABLE rfq_suppliers (rfq_id INTEGER, supplier_id INTEGER, sent_at TEXT, replied_at TEXT, PRIMARY KEY (rfq_id, supplier_id));
+CREATE TABLE rfq_suppliers (rfq_id INTEGER, supplier_id INTEGER, sent_at TEXT, replied_at TEXT, declined_at TEXT, PRIMARY KEY (rfq_id, supplier_id));
+CREATE TABLE rfq_items (rfq_id INTEGER, replenishment_item_id INTEGER, item_id INTEGER, qty_requested INTEGER, PRIMARY KEY (rfq_id, replenishment_item_id));
 CREATE TABLE quotations (id INTEGER PRIMARY KEY AUTOINCREMENT, rfq_id INTEGER, supplier_id INTEGER, quotation_ref TEXT,
   quotation_date TEXT, valid_until TEXT, total_amount REAL, notes TEXT, recorded_by INTEGER,
   recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (rfq_id, supplier_id));
