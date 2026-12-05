@@ -47,7 +47,7 @@ SLOTS = {
     ],
     "PO": [
         {"key": "approved_by", "label": "Approved by (Owner)", "roles": ("owner",), "mode": "action"},
-        {"key": "sent_by", "label": "Sent to supplier by", "roles": ("warehouse_manager",), "mode": "action"},
+        {"key": "sent_by", "label": "Sent to supplier by (Owner)", "roles": ("owner",), "mode": "action"},
     ],
     "TS": [
         {"key": "released_by", "label": "Released by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},

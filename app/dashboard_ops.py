@@ -31,6 +31,7 @@ def summary(user):
         "pos_ready_to_send": 0, "refs_ready_for_rfq": 0, "refs_to_choose": 0,
     }
     if role == "owner":
+        out["pos_ready_to_send"] = _count("SELECT COUNT(*) AS n FROM purchase_orders WHERE status = 'draft'")
         # An RFQ where every supplier has answered and at least one gave a price: time to choose.
         out["refs_to_choose"] = _count(
             "SELECT COUNT(*) AS n FROM replenishments r WHERE r.status = 'rfq_sent' "
@@ -82,10 +83,6 @@ def summary(user):
             "JOIN replenishments r ON r.id = po.ref_id "
             "WHERE r.warehouse_id = :l AND po.status IN ('sent', 'partially_received')", l=loc)
         # The owner has approved, and the next move is the warehouse manager's:
-        out["pos_ready_to_send"] = _count(          # a PO the owner approved that has not gone to the supplier
-            "SELECT COUNT(*) AS n FROM purchase_orders po "
-            "JOIN replenishments r ON r.id = po.ref_id "
-            "WHERE r.warehouse_id = :l AND po.status = 'draft'", l=loc)
         out["refs_ready_for_rfq"] = _count(         # a REF the owner approved that has no RFQ yet
             "SELECT COUNT(*) AS n FROM replenishments r "
             "WHERE r.warehouse_id = :l AND r.status = 'submitted' "

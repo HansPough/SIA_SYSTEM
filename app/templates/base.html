@@ -53,6 +53,7 @@
       <summary><span class="menu-btn"><span class="avatar">{{ ''.join((my_user.name or '?').split()|map('first')|list)[:2]|upper }}</span><span class="who-name">{{ my_user.name }}<small>{{ role_label }}</small></span></span></summary>
       <div class="menu-panel">
         <div class="who-card"><strong>{{ my_user.name }}</strong><span>{{ role_label }}</span></div>
+        <a class="btn" href="{{ url_for('auth.account') }}">My account</a>
         {% if current_role in ['owner', 'shop_manager', 'warehouse_manager'] %}
         <a class="btn" href="{{ url_for('auth.signature') }}"><svg class="ico"><use href="#i-pen"/></svg>My signature</a>
         {% endif %}

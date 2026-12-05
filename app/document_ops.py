@@ -149,7 +149,7 @@ def lifecycle(doc_type, doc_id):
 def _document(doc_type, title, doc_no, status, date, party_from, party_to,
               meta, items, user, doc_id, show_prices=False, total=None, notes=None,
               show_amounts=True, prepared=None, qty_columns=None, qty_totals=None,
-              system_note=None, fingerprint=None, extra=None):
+              fingerprint=None, extra=None):
     # fingerprint: what the signature covers when it must be narrower than what is printed. An RFQ copy
     # shows one supplier's quoted prices, which change when the reply is edited; the signature covers only
     # what was asked (items and quantities), so it never looks "changed after signing".
@@ -171,7 +171,6 @@ def _document(doc_type, title, doc_no, status, date, party_from, party_to,
         "total": total,
         "qty_columns": qty_columns,
         "qty_totals": qty_totals,
-        "system_note": system_note,
         "notes": [n for n in (notes or []) if n],
         # people who prepared the record: shown as plain text, they do not sign
         "prepared": [(label, name) for label, name in (prepared or []) if name],
@@ -384,8 +383,7 @@ def _load_ar(doc_id, user):
         items, user, doc_id,
         qty_columns=[("requested", "Requested"), ("received", "Received")],
         qty_totals=_qty_totals(items, ["requested", "received", "diff"]),
-        notes=[ar.get("remarks")],
-        system_note="Generated automatically when the shop confirms delivery.")
+        notes=[ar.get("remarks")])
 
 
 def draft_ar(ts_id, user):
@@ -408,8 +406,7 @@ def draft_ar(ts_id, user):
         [("TS no.", ts["ts_no"]), ("Variance", "–")],
         items, user, 0,
         qty_columns=[("requested", "Requested"), ("received", "Received")],
-        qty_totals=_qty_totals(items, ["requested", "received", "diff"]),
-        system_note="Generated automatically when the shop confirms delivery.")
+        qty_totals=_qty_totals(items, ["requested", "received", "diff"]))
 
 
 def _load_rm(doc_id, user):

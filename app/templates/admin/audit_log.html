@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Audit log</h1></div>
+<div class="card">
+<form method="get" class="filters">
+  <input type="search" name="q" value="{{ f.get('q', '') }}" placeholder="Search name, action, record or IP...">
+  <select name="user_id" aria-label="Who">
+    <option value="">Anyone</option>
+    {% for u in choices.users %}<option value="{{ u.id }}" {{ 'selected' if f.get('user_id') == u.id|string }}>{{ u.full_name }}</option>{% endfor %}
+  </select>
+  <select name="action" aria-label="Action">
+    <option value="">Any action</option>
+    {% for a in choices.actions %}<option value="{{ a }}" {{ 'selected' if f.get('action') == a }}>{{ action_label(a) }}</option>{% endfor %}
+  </select>
+  <select name="table" aria-label="Record type">
+    <option value="">Any record</option>
+    {% for t in choices.tables %}<option value="{{ t }}" {{ 'selected' if f.get('table') == t }}>{{ table_label(t) }}</option>{% endfor %}
+  </select>
+  <input type="date" name="date_from" value="{{ f.get('date_from', '') }}" aria-label="From">
+  <input type="date" name="date_to" value="{{ f.get('date_to', '') }}" aria-label="To">
+  <button class="btn" type="submit">Filter</button>
+  <a class="btn ghost" href="{{ url_for('admin.audit_log') }}">Clear</a>
+</form>
+<div class="table-wrap"><table class="data audit-table">
+<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Changes</th><th>IP</th></tr></thead>
+<tbody>
+{% for r in res.rows %}
+<tr>
+  <td class="nowrap">{{ (r.created_at|string)[:19] }}</td>
+  <td>{{ r.full_name or '–' }}{% if r.username %}<small>{{ r.username }}</small>{% endif %}</td>
+  <td>{{ r.action_label }}</td>
+  <td class="nowrap">{% set href = record_url(r.table_name, r.record_id) %}{{ r.table_label }}{% if r.record_id %} {% if href %}<a href="{{ href }}">#{{ r.record_id }}</a>{% else %}#{{ r.record_id }}{% endif %}{% endif %}</td>
+  <td>{% if r.changes %}<ul class="audit-changes">
+    {% for field, before, after in r.changes[:4] %}<li><span>{{ field }}</span>{% if before is not none %} {{ before }} &rarr;{% endif %} <strong>{{ after if after is not none else '–' }}</strong></li>{% endfor %}
+    {% if r.changes|length > 4 %}<li class="muted">+{{ r.changes|length - 4 }} more</li>{% endif %}
+  </ul>{% else %}<span class="muted">–</span>{% endif %}</td>
+  <td class="nowrap muted">{{ r.ip_address or '–' }}</td>
+</tr>
+{% else %}
+<tr><td colspan="6" class="muted">Nothing logged for these filters.</td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+{{ m.pager(res, 'admin.audit_log', f) }}
+</div>
+{% endblock %}

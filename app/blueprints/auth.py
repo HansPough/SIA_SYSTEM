@@ -5,7 +5,9 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
 from werkzeug.security import check_password_hash
 
 from ..roles import ROLE_LABELS, roles_required
+from .. import account_ops
 from .. import inventory_service as inv
+from ..inventory_service import InventoryError
 from .. import signing
 
 bp = Blueprint("auth", __name__)
@@ -76,6 +78,12 @@ def login():
             flash("The database is not available yet. Ask the administrator to load it.", "error")
             return render_template("login.html", username=username, next=request.args.get("next", ""))
         if user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
+            try:
+                inv.write_audit(user["id"] if user else None, "login_failed", "users", user["id"] if user else None,
+                                new={"username": username[:50]})
+                inv.commit()
+            except Exception:
+                inv.rollback()
             flash("Invalid username or password.", "error")
             return render_template("login.html", username=username, next=request.args.get("next", ""))
         _set_session(user["role"], user)
@@ -84,6 +92,26 @@ def login():
         inv.commit()
         return redirect(_safe_next(request.args.get("next")) or url_for("dashboard.index"))
     return render_template("login.html", username="", next=request.args.get("next", ""))
+
+
+@bp.route("/account", methods=["GET", "POST"])
+@roles_required(*ALL_ROLES)
+def account():
+    """Everyone's own account: who they are, and their own password."""
+    user_id = session.get("user_id")
+    if request.method == "POST" and user_id:
+        try:
+            account_ops.change_password(user_id, request.form.get("current_password"),
+                                        request.form.get("new_password"), request.form.get("confirm_password"))
+            inv.commit()
+        except InventoryError as e:
+            inv.rollback()
+            flash(str(e), "error")
+        else:
+            flash("Password changed.", "success")
+            return redirect(url_for("auth.account"))
+    return render_template("account.html", me=account_ops.get_account(user_id) if user_id else None,
+                           can_sign=session.get("role") in SIGNING_ROLES)
 
 
 @bp.route("/logout")

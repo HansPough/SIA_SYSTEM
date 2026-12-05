@@ -776,18 +776,18 @@ class OwnerApprovesRefTests(Base):
         self.assertEqual(self.send_rfq(ref_id).status_code, 302)
         self.assertEqual(self.status(), "rfq_sent")
 
-    def test_rejecting_needs_a_reason_and_cancels_the_ref(self):
+    def test_rejecting_cancels_the_ref_and_a_reason_is_optional(self):
         ref_id = self.waiting_ref()
         self.login("owner")
-        r = self.c.post("/purchasing/ref/%d" % ref_id, data={"action": "reject_ref", "remarks": ""},
-                        follow_redirects=True)
-        self.assertIn("Write a reason", r.get_data(as_text=True))
-        self.assertEqual(self.status(), "pending_owner")
-        self.c.post("/purchasing/ref/%d" % ref_id, data={"action": "reject_ref", "remarks": "Too much stock"})
+        self.c.post("/purchasing/ref/%d" % ref_id, data={"action": "reject_ref", "remarks": ""})
         row = self.be.one("SELECT * FROM replenishments WHERE id = :i", i=ref_id)
-        self.assertEqual(row["status"], "cancelled")
-        self.assertIn("Too much stock", row["cancel_reason"])
+        self.assertEqual((row["status"], row["cancel_reason"], row["owner_remarks"]), ("cancelled", "Rejected by the owner", None))
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM document_signatures WHERE slot = 'approved_by'")["n"], 0)
+        self.make_ref(approved=False, item=B, qty=2, alert_id=0)
+        second = self.be.one("SELECT id FROM replenishments ORDER BY id DESC LIMIT 1")["id"]
+        self.login("owner")
+        self.c.post("/purchasing/ref/%d" % second, data={"action": "reject_ref", "remarks": "Too much stock"})
+        self.assertIn("Too much stock", self.be.one("SELECT cancel_reason FROM replenishments WHERE id = :i", i=second)["cancel_reason"])
 
     def test_only_the_owner_decides_and_only_once(self):
         ref_id = self.waiting_ref()
@@ -1144,19 +1144,20 @@ class ReadyForActionAlertTests(Base):
         self.send_rfq(ref_id)
         self.assertNotIn("REFs ready for RFQ", self.bell())
 
-    def test_an_approved_po_alerts_the_manager_until_it_is_sent(self):
+    def test_a_po_alerts_the_owner_until_it_is_sent_and_not_the_manager(self):
         self.make_ref()
         ref_id = self.ref_id()
         self.send_rfq(ref_id)
         self.quote(ref_id, SUP_A)
-        self.assertNotIn("POs ready to send", self.bell())                 # nothing chosen yet
+        self.assertNotIn("POs ready to send", self.bell("owner"))          # nothing chosen yet
         self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})          # the owner chooses: the PO exists
-        self.assertEqual(self.bell()["POs ready to send"], 1)
+        self.assertEqual(self.bell("owner")["POs ready to send"], 1)
+        self.assertNotIn("POs ready to send", self.bell("whmgr"))          # the manager only receives
         po_id = self.be.one("SELECT id FROM purchase_orders")["id"]
-        self.login("whmgr")
+        self.login("owner")
         self.c.post("/purchasing/po/%d" % po_id, data={"action": "mark_sent"})
         self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "sent")
-        self.assertNotIn("POs ready to send", self.bell())
+        self.assertNotIn("POs ready to send", self.bell("owner"))
 
     def test_the_sidebar_shows_the_same_count_on_the_menu_item(self):
         from app import nav_ops
@@ -1167,17 +1168,20 @@ class ReadyForActionAlertTests(Base):
         self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})
         self.approve()
         with self.app.test_request_context():
-            counts = nav_ops.counts({"role": "warehouse_manager", "location_id": WH, "id": self.uid["whmgr"]})
-        self.assertEqual(counts.get("purchasing.po_list"), 1)
+            owner = nav_ops.counts({"role": "owner", "location_id": None, "id": self.uid["owner"]})
+            manager = nav_ops.counts({"role": "warehouse_manager", "location_id": WH, "id": self.uid["whmgr"]})
+        self.assertEqual(owner.get("purchasing.po_list"), 1)
+        self.assertNotIn("purchasing.po_list", manager)
 
-    def test_only_the_managers_own_warehouse_is_counted_and_the_owner_is_not_told(self):
+    def test_the_owner_is_told_the_shop_and_manager_are_not(self):
         self.make_ref()
         ref_id = self.ref_id()
         self.send_rfq(ref_id)
         self.quote(ref_id, SUP_A)
         self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})
         self.approve()
-        self.assertNotIn("POs ready to send", self.bell("owner"))
+        self.assertEqual(self.bell("owner")["POs ready to send"], 1)
+        self.assertNotIn("POs ready to send", self.bell("whmgr"))
         self.assertNotIn("POs ready to send", self.bell("shopmgr"))
 
 
@@ -1382,7 +1386,7 @@ class BasicFormTests(Base):
         self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_A)})
         self.approve()
         po_id = self.be.one("SELECT id FROM purchase_orders")["id"]
-        self.assertIn('name="terms"', self.get("/purchasing/po/%d/edit" % po_id))
+        self.assertIn('name="terms"', self.get("/purchasing/po/%d/edit" % po_id, "owner"))
 
     def test_ref_and_rfq_pages_show_the_status_once_and_a_history_not_a_copy_of_the_document(self):
         self.make_ref()
@@ -1476,7 +1480,7 @@ class OwnerChoosesTests(Base):
         self.assertNotIn("REFs ready for supplier choice", self.bell("whmgr"))     # not the manager's move
         self.choose(ref_id, **{str(A): "q:%d" % self.qid(SUP_B)})
         self.assertNotIn("REFs ready for supplier choice", self.bell("owner"))
-        self.assertEqual(self.bell("whmgr")["POs ready to send"], 1)               # now it is the manager's
+        self.assertEqual(self.bell("owner")["POs ready to send"], 1)               # and then to send it
 
     def test_the_progress_text_is_worded_for_who_is_looking(self):
         from app import purchasing_ops as pur
@@ -1703,11 +1707,11 @@ class ApprovalTests(Base):
         self.assertEqual(owner_sigs, [("REF", "approved_by", "owner", "owner"),
                                       ("PO", "approved_by", "owner", "owner")])
 
-        self.login("whmgr")
+        self.login("owner")
         self.c.post("/purchasing/po/%d" % po["id"], data={"action": "mark_sent"})
         self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "sent")
         self.assertEqual(self.be.one("SELECT signer_name FROM document_signatures WHERE doc_type = 'PO' "
-                                     "AND slot = 'sent_by'")["signer_name"], "whmgr")
+                                     "AND slot = 'sent_by'")["signer_name"], "owner")
         self.assertIsNotNone(self.be.one("SELECT sent_at FROM purchase_orders")["sent_at"])
 
     def test_approve_records_expected_date_and_terms(self):
@@ -1737,7 +1741,7 @@ class ApprovalTests(Base):
         self.compare_quote(ref_id)
         self.approve()
         po = self.be.one("SELECT * FROM purchase_orders")
-        self.login("whmgr")
+        self.login("owner")
         self.c.post("/purchasing/po/%d" % po["id"], data={"action": "mark_sent"})
         r = self.c.post("/purchasing/po/%d/cancel" % po["id"], data={"cancel_reason": "supplier cannot supply"})
         self.assertEqual(r.status_code, 302)
@@ -1759,7 +1763,7 @@ class ApprovalTests(Base):
         self.compare_quote(ref_id)
         self.approve()
         po = self.be.one("SELECT * FROM purchase_orders")
-        self.login("whmgr")
+        self.login("owner")
         r = self.c.post("/purchasing/po/%d/edit" % po["id"], data={
             "expected_date": "2026-12-20", "terms": "45 days"})
         self.assertEqual(r.status_code, 302)
@@ -1778,16 +1782,13 @@ class ApprovalTests(Base):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "draft")
 
-    def test_reject_needs_remarks_and_returns_ref_to_the_warehouse(self):
+    def test_the_owner_rejecting_a_supplier_needs_no_reason_and_the_ref_goes_back_to_the_warehouse(self):
         ref_id = self.full_quote_ref()
         self.compare_quote(ref_id, pending=True)
-        r = self.approve(decision="reject", remarks="")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("required", " ".join(self.flashes(r)))
-        r = self.approve(decision="reject", remarks="price too high")
+        r = self.approve(decision="reject", remarks="")                  # an owner's decision needs no explanation
         self.assertEqual(r.status_code, 302)
         appr = self.be.one("SELECT * FROM purchase_approvals")
-        self.assertEqual((appr["decision"], appr["remarks"]), ("rejected", "price too high"))
+        self.assertEqual((appr["decision"], appr["remarks"]), ("rejected", None))
         self.assertEqual(self.be.one("SELECT status FROM replenishments")["status"], "rfq_sent")   # its RFQ is still open
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_orders")["n"], 0)
 
@@ -2150,10 +2151,10 @@ class SplitOrderingTests(Base):
             "choice_%d" % ids[A]: "q:%d" % self.qid(SUP_B), "choice_%d" % ids[B]: "q:%d" % self.qid(SUP_A)})
         a_sup_a = self.be.one("SELECT id FROM purchase_approvals WHERE supplier_id = :s", s=SUP_A)["id"]
         a_sup_b = self.be.one("SELECT id FROM purchase_approvals WHERE supplier_id = :s", s=SUP_B)["id"]
-        # rejecting needs remarks
+        # the owner has to decide every supplier on the screen, but needs no reason for any of them
         self.login("owner")
         r = self.c.post("/purchasing/approvals/%d" % a_sup_a, data={"decision_%d" % a_sup_a: "approve",
-                        "decision_%d" % a_sup_b: "reject", "remarks": ""}, follow_redirects=True)
+                        "remarks": ""}, follow_redirects=True)
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_orders")["n"], 0)    # all or nothing
         self.c.post("/purchasing/approvals/%d" % a_sup_a, data={"decision_%d" % a_sup_a: "approve",
                     "decision_%d" % a_sup_b: "reject", "remarks": "Sup B price too high"})
@@ -2187,7 +2188,7 @@ class SplitOrderingTests(Base):
             "choice_%d" % ids[A]: "q:%d" % self.qid(SUP_B), "choice_%d" % ids[B]: "q:%d" % self.qid(SUP_A)})
         self.owner_decides()
         po = self.be.one("SELECT id FROM purchase_orders WHERE supplier_id = :s", s=SUP_B)
-        self.login("whmgr")
+        self.login("owner")
         self.c.post("/purchasing/po/%d/cancel" % po["id"], data={"cancel_reason": "supplier cannot deliver"})
         self.assertEqual(self.ref_status(), "rfq_sent")
         from app import ref_coverage as cov

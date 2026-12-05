@@ -83,8 +83,9 @@ class DocumentTests(Base):
     def test_transfer_slip_lists_requested_dispatched_and_received(self):
         self.chain()
         page = self.c.get("/documents/TS/1").get_data(as_text=True)
-        for heading in ("Code", "Item", "Requested", "Dispatched", "Received", "Diff", "Remarks"):
+        for heading in ("Code", "Item", "Requested", "Dispatched", "Received", "Diff"):
             self.assertIn(">%s<" % heading, page)
+        self.assertNotIn(">Remarks<", page)                  # no line has a remark, so no column
         self.assertIn("<strong>Total</strong>", page)
         self.assertNotIn("Changed after signing", page)
         # in transit: the shop has not counted yet, so received and diff stay unknown
@@ -153,7 +154,8 @@ class DocumentTests(Base):
         self.receive()
         page = self.c.get("/documents/AR/1").get_data(as_text=True)
         self.assertNotIn("Prepared by", page)
-        self.assertIn("Generated automatically when the shop confirms delivery.", page)
+        self.assertNotIn("Generated automatically", page)
+        self.assertNotIn("Signed electronically", page)       # the footer is just the reference
         self.assertIn("Received by", page)                # the receiver still acknowledges
 
     def test_transfer_slip_and_receipt_still_build_a_pdf(self):
@@ -353,26 +355,30 @@ class DocumentTests(Base):
         self.assertNotIn("Accepted + rejected", page)
         self.assertNotIn("/documents/AR/0.pdf", page)           # the preview has no saved document yet
 
-    # ---- PO: owner approves, warehouse manager sends ----
-    def test_only_the_warehouse_manager_can_send_a_po(self):
+    # ---- PO: the owner chooses and sends, the warehouse manager receives ----
+    def test_only_the_owner_can_send_a_po(self):
         from app import purchasing_ops as pur
         from app import inventory_service as inv
         self.chain()
         self.be.execute("UPDATE purchase_orders SET status = 'draft'")
         self.be.commit()
-        for who, role in (("owner", "owner"), ("shopmgr", "shop_manager"), ("whstaff", "warehouse_staff")):
+        for who in ("whmgr", "shopmgr", "whstaff"):
             self.login(who)
-            r = self.c.post("/purchasing/po/1", data={"action": "mark_sent"}, follow_redirects=True)
+            self.c.post("/purchasing/po/1", data={"action": "mark_sent"}, follow_redirects=True)
             self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "draft", who)
+            page = self.c.get("/purchasing/po/1").get_data(as_text=True) if who != "shopmgr" else ""
+            self.assertNotIn("Sign &amp; send PO", page)
+            self.assertNotIn("Edit PO", page)
+            self.assertNotIn("Cancel PO", page)
         self.login("owner")
         page = self.c.get("/purchasing/po/1").get_data(as_text=True)
-        self.assertNotIn("Sign &amp; mark as sent", page)
+        self.assertIn("Sign &amp; send PO", page)
         self.assertIn("Ready to send", page)
-        self.assertNotIn("The warehouse manager sends it", page)  # no prompting notes
-        self.login("whmgr")
-        self.assertIn("Sign &amp; mark as sent", self.c.get("/purchasing/po/1").get_data(as_text=True))
         self.c.post("/purchasing/po/1", data={"action": "mark_sent"})
         self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "sent")
+        self.login("whmgr")
+        page = self.c.get("/purchasing/po/1").get_data(as_text=True)
+        self.assertIn("Receive goods", page)                      # all the manager does with it
 
     # ---- warehouse: prepare and assign in one step; load check leads to the driver ----
     def test_prepare_and_assign_in_one_step(self):
@@ -489,5 +495,51 @@ class DocumentTests(Base):
         self.assertNotIn("TIER", page)
 
 
+    # ---- plain documents ------------------------------------------------------------------------
+
+    def test_the_footer_is_only_the_reference(self):
+        self.chain()
+        page = self.c.get("/documents/TS/1").get_data(as_text=True)
+        foot = page[page.index('<p class="doc-foot">'):]
+        foot = foot[:foot.index("</p>")]
+        self.assertRegex(foot, r'^<p class="doc-foot">Ref [0-9A-F]{12}$')
+        for gone in ("Signed electronically", "fingerprint", "Each signature records"):
+            self.assertNotIn(gone, page)
+
+    def pdf_text(self, data):
+        """The PDF with compression off, so its text can be searched."""
+        from reportlab import rl_config
+        from app import pdf_service
+        was, rl_config.pageCompression = rl_config.pageCompression, 0
+        try:
+            return pdf_service.build_pdf(data, "3T Tire Supply")
+        finally:
+            rl_config.pageCompression = was
+
+    def owner_doc(self, doc_type, doc_id):
+        from app import document_ops as docs
+        with self.app.test_request_context():
+            return docs.load(doc_type, doc_id, {"id": self.uid["owner"], "role": "owner", "location_id": None,
+                                                "full_name": "owner", "username": "owner"})
+
+    def test_the_pdf_footer_is_only_the_reference_and_has_no_remarks_column_without_remarks(self):
+        self.chain()
+        pdf = self.pdf_text(self.owner_doc("TS", 1))
+        self.assertIn(b"Ref ", pdf)
+        self.assertNotIn(b"Signed electronically", pdf)
+        self.assertNotIn(b"Content ref", pdf)
+        self.assertNotIn(b"Remarks", pdf)
+
+    def test_a_notes_column_appears_in_the_pdf_only_when_a_line_has_a_note(self):
+        self.chain()
+        data = self.owner_doc("TS", 1)
+        data["lines"][0]["note"] = "short: the rest is on order"
+        self.assertIn(b"Remarks", self.pdf_text(data))
+        for line in data["lines"]:
+            line["note"] = ""
+        self.assertNotIn(b"Remarks", self.pdf_text(data))
+
+
 if __name__ == "__main__":
     unittest.main()
+

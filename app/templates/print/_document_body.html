@@ -33,41 +33,42 @@
   {% endif %}
 
   <h2>Items</h2>
+  {% set has_notes = d.lines|selectattr('note')|list|length > 0 %}
   <div class="table-wrap"><table class="data doc-items">
     {% if d.qty_columns %}
     <thead><tr><th>Code</th><th>Item</th>
       {% for key, label in d.qty_columns %}<th class="num">{{ label }}</th>{% endfor %}
-      <th class="num">Diff</th><th>Remarks</th></tr></thead>
+      <th class="num">Diff</th>{% if has_notes %}<th>Remarks</th>{% endif %}</tr></thead>
     <tbody>
     {% for it in d.lines %}
     <tr><td class="nowrap">{{ it.code }}</td><td>{{ it.name }}</td>
       {% for key, label in d.qty_columns %}<td class="num">{{ it[key] if it[key] is not none else '–' }}</td>{% endfor %}
       <td class="num{% if it.diff is not none and it.diff < 0 %} diff-short{% elif it.diff == 0 %} diff-zero{% endif %}">{{ it.diff if it.diff is not none else '–' }}</td>
-      <td>{{ it.note or '–' }}</td></tr>
+      {% if has_notes %}<td>{{ it.note or '–' }}</td>{% endif %}</tr>
     {% else %}
-    <tr><td colspan="{{ 4 + d.qty_columns|length }}" class="muted">No items.</td></tr>
+    <tr><td colspan="{{ 3 + d.qty_columns|length + (1 if has_notes else 0) }}" class="muted">No items.</td></tr>
     {% endfor %}
     </tbody>
     {% if d.qty_totals %}
     <tfoot><tr><td colspan="2" class="num"><strong>Total</strong></td>
       {% for key, label in d.qty_columns %}<td class="num"><strong>{{ d.qty_totals[key] if d.qty_totals[key] is not none else '–' }}</strong></td>{% endfor %}
       <td class="num{% if d.qty_totals.diff is not none and d.qty_totals.diff < 0 %} diff-short{% elif d.qty_totals.diff == 0 %} diff-zero{% endif %}"><strong>{{ d.qty_totals.diff if d.qty_totals.diff is not none else '–' }}</strong></td>
-      <td></td></tr></tfoot>
+      {% if has_notes %}<td></td>{% endif %}</tr></tfoot>
     {% endif %}
     {% else %}
-    <thead><tr><th>Code</th><th>Item</th><th class="num">Qty</th>{% if d.show_prices %}<th class="num">Unit price</th><th class="num">Amount</th>{% endif %}<th>Note</th></tr></thead>
+    <thead><tr><th>Code</th><th>Item</th><th class="num">Qty</th>{% if d.show_prices %}<th class="num">Unit price</th><th class="num">Amount</th>{% endif %}{% if has_notes %}<th>Note</th>{% endif %}</tr></thead>
     <tbody>
     {% for it in d.lines %}
     <tr><td class="nowrap">{{ it.code }}</td><td>{{ it.name }}</td><td class="num">{{ it.qty }}</td>
       {% if d.show_prices %}<td class="num">{{ it.price|money if it.price is not none else '–' }}</td><td class="num">{{ it.amount|money if it.amount is not none else '–' }}</td>{% endif %}
-      <td>{{ it.note or '' }}</td></tr>
+      {% if has_notes %}<td>{{ it.note or '' }}</td>{% endif %}</tr>
     {% else %}
-    <tr><td colspan="{{ 6 if d.show_prices else 4 }}" class="muted">No items.</td></tr>
+    <tr><td colspan="{{ (5 if d.show_prices else 3) + (1 if has_notes else 0) }}" class="muted">No items.</td></tr>
     {% endfor %}
     </tbody>
     {% if d.total is not none %}
     <tfoot><tr><td colspan="{{ 4 if d.show_prices else 2 }}" class="num"><strong>Total</strong></td>
-      <td class="num"><strong>{{ d.total|money }}</strong></td>{% if d.show_prices %}<td></td>{% endif %}</tr></tfoot>
+      <td class="num"><strong>{{ d.total|money }}</strong></td>{% if d.show_prices and has_notes %}<td></td>{% endif %}</tr></tfoot>
     {% endif %}
     {% endif %}
   </table></div>
@@ -98,12 +99,12 @@
       {% if s.can_sign %}
       <form method="post" action="{{ url_for('documents.sign', doc_type=d.doc_type, doc_id=d.doc_id) }}" class="sign-form no-print">
         <input type="hidden" name="slot" value="{{ s.key }}">
-        {{ m.signing_box('Signs this line with your account name and the time. It cannot be changed.') }}
+        {{ m.signing_box() }}
         <button type="submit" class="btn small primary">Sign</button>
       </form>
       {% endif %}
     </div>
     {% endfor %}
   </div>
-  <p class="doc-foot">{% if d.system_note %}{{ d.system_note }} {% endif %}Signed electronically in the {{ company }} system. Each signature records the account, role, time and document fingerprint (ref {{ d.doc_hash[:12]|upper }}).</p>
+  <p class="doc-foot">Ref {{ d.doc_hash[:12]|upper }}</p>
 </div>

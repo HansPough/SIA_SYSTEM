@@ -103,10 +103,9 @@
   {{ m.field('Expected delivery', 'expected_date', 'date',
              value=f.get('expected_date', appr.suggested_expected or ''),
              help='from quotation date + lead time' if appr.suggested_expected else 'used on every PO you approve') }}
-  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2,
-             help='required when rejecting') }}
+  {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
-{{ m.signing_box('Approving signs each PO.') }}
+{{ m.signing_box() }}
 <div class="actions">
   <button type="submit" name="action" value="submit_decision" class="btn primary">Submit decision</button>
   <a class="btn ghost" href="{{ url_for('purchasing.approval_list') }}">Back</a>

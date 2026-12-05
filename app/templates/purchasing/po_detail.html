@@ -30,15 +30,15 @@
 </aside>
 </div>
 <div class="actions">
-  {% if po.status == 'draft' and current_role == 'warehouse_manager' %}
+  {% if po.status == 'draft' and current_role == 'owner' %}
   <form method="post">
-    <button type="submit" name="action" value="mark_sent" class="btn primary">Sign &amp; mark as sent</button>
+    <button type="submit" name="action" value="mark_sent" class="btn primary">Sign &amp; send PO</button>
   </form>
   {% endif %}
-  {% if po.status == 'draft' and current_role in ['warehouse_manager', 'owner'] %}
+  {% if po.status == 'draft' and current_role == 'owner' %}
   <a class="btn secondary" href="{{ url_for('purchasing.po_edit', po_id=po.id) }}">Edit PO</a>
   {% endif %}
-  {% if current_role in ['warehouse_manager', 'owner'] and po.status in ['draft', 'sent'] %}
+  {% if current_role == 'owner' and po.status in ['draft', 'sent'] %}
   <a class="btn danger" href="{{ url_for('purchasing.po_cancel', po_id=po.id) }}">Cancel PO</a>
   {% endif %}
   {% if current_role in ['warehouse_manager', 'warehouse_staff'] and po.status in ['sent', 'partially_received'] %}

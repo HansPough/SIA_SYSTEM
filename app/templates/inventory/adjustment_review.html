@@ -11,7 +11,7 @@
   {{ m.field('Requested by', 'requested_by', 'text', value=adj.requested_by_name, readonly=True) }}
   <div class="field span-1"><label for="decision">Decision<span class="req">*</span></label>
     <select id="decision" name="decision"><option value="">-- select --</option><option value="approve" {{ 'selected' if f.get('decision') == 'approve' }}>Approve</option><option value="reject" {{ 'selected' if f.get('decision') == 'reject' }}>Reject</option></select></div>
-  {{ m.field('Remarks', 'review_remarks', 'textarea', value=f.get('review_remarks', ''), required=True, col=2) }}
+  {{ m.field('Remarks', 'review_remarks', 'textarea', value=f.get('review_remarks', ''), required=(current_role != 'owner'), col=2) }}
 </div>
 <h2>Items</h2>
 {% set has_notes = adj.lines|selectattr('item_remarks')|list|length > 0 %}

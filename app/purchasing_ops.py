@@ -508,16 +508,15 @@ def approve_ref(user, ref_id, remarks=None):
 
 
 def reject_ref(user, ref_id, remarks):
-    """The owner says no. The REF is cancelled with the owner's reason (a reason is required)."""
+    """The owner says no. The REF is cancelled. A reason is optional: an owner's decision needs no explanation."""
     ref = _ref_for_owner(user, ref_id)
     remarks = (remarks or "").strip()
-    if not remarks:
-        raise InventoryError("Write a reason when rejecting a replenishment form.")
     if len(remarks) > 300:
         raise InventoryError("The reason can be at most 300 characters.")
     _b().execute("UPDATE replenishments SET status = 'cancelled', cancel_reason = :c, owner_decided_by = :u, "
                  "owner_decided_at = CURRENT_TIMESTAMP, owner_remarks = :r, closed_at = CURRENT_TIMESTAMP "
-                 "WHERE id = :i", c="Rejected by the owner: " + remarks, u=user["id"], r=remarks, i=ref_id)
+                 "WHERE id = :i", c="Rejected by the owner" + (": " + remarks if remarks else ""), u=user["id"],
+                 r=remarks or None, i=ref_id)
     inv.write_audit(user["id"], "reject", "replenishments", ref_id,
                     old={"status": "pending_owner"}, new={"status": "cancelled", "reason": remarks})
     return ref["ref_no"]
@@ -750,7 +749,8 @@ def ref_flow(ref, role=None):
         cur, nxt = 6, "Record each delivery under Supplier receiving."
     elif status == "approved":
         if any(p["status"] == "draft" for p in live_pos):
-            cur, nxt = 5, "Send the purchase order to the supplier."
+            cur = 5
+            nxt = "Send the purchase order to the supplier." if owner else "Waiting for the owner to send the purchase order."
         else:
             cur, nxt = 5, "Waiting for the supplier's delivery."
     elif status == "for_approval":
@@ -1593,11 +1593,9 @@ def decide_approval(user, approval_id, decision, remarks, expected_date=None, te
     if len(remarks) > 500:
         raise InventoryError("Remarks can be at most 500 characters.")
     if decision == "reject":
-        if not remarks:
-            raise InventoryError("Remarks are required when rejecting.")
         _b().execute("UPDATE purchase_approvals SET decision = 'rejected', decided_by = :u, "
                      "decided_at = CURRENT_TIMESTAMP, remarks = :rem WHERE id = :i",
-                     u=user["id"], rem=remarks, i=approval_id)
+                     u=user["id"], rem=remarks or None, i=approval_id)
         cov.refresh_status(appr["ref_id"])       # the rejected lines are open again
         inv.write_audit(user["id"], "reject", "purchase_approvals", approval_id,
                         old={"decision": "pending"}, new={"decision": "rejected", "remarks": remarks})
@@ -1705,12 +1703,9 @@ def mark_po_sent(user, po_id):
     po = _b().one("SELECT * FROM purchase_orders WHERE id = :i", i=po_id)
     if po is None:
         raise InventoryError("Purchase order not found.")
-    # Owner approves, warehouse manager sends: the approver is not also the sender.
-    if user["role"] != "warehouse_manager":
-        raise InventoryError("Only the warehouse manager sends a PO to the supplier. The owner approves it.")
-    wh = _b().one("SELECT warehouse_id FROM replenishments WHERE id = :r", r=po["ref_id"])
-    if wh and user.get("location_id") and wh["warehouse_id"] != user["location_id"]:
-        raise InventoryError("This PO belongs to another warehouse.")
+    # The owner chooses the supplier and sends the PO; the warehouse manager only receives the goods.
+    if user["role"] != "owner":
+        raise InventoryError("Only the owner sends a PO to the supplier.")
     if po["status"] != "draft":
         raise InventoryError("This PO is already %s." % po["status"].replace("_", " "))
     _b().execute("UPDATE purchase_orders SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = :i",
@@ -1727,11 +1722,8 @@ def cancel_po(user, po_id, reason):
         "JOIN replenishments r ON r.id = po.ref_id WHERE po.id = :i", i=po_id)
     if po is None:
         raise InventoryError("Purchase order not found.")
-    if user["role"] == "warehouse_manager":
-        if po["warehouse_id"] != user["location_id"]:
-            raise InventoryError("This PO belongs to another warehouse.")
-    elif user["role"] != "owner":
-        raise InventoryError("Only the warehouse manager or the owner can cancel a PO.")
+    if user["role"] != "owner":
+        raise InventoryError("Only the owner can cancel a PO.")
     if po["status"] not in ("draft", "sent"):
         raise InventoryError("This PO is %s, so it can no longer be cancelled."
                              % po["status"].replace("_", " "))
@@ -1755,11 +1747,8 @@ def update_po(user, po_id, expected_date, terms):
         "JOIN replenishments r ON r.id = po.ref_id WHERE po.id = :i", i=po_id)
     if po is None:
         raise InventoryError("Purchase order not found.")
-    if user["role"] == "warehouse_manager":
-        if po["warehouse_id"] != user["location_id"]:
-            raise InventoryError("This PO belongs to another warehouse.")
-    elif user["role"] != "owner":
-        raise InventoryError("Only the warehouse manager or the owner can edit a PO.")
+    if user["role"] != "owner":
+        raise InventoryError("Only the owner can edit a PO.")
     if po["status"] != "draft":
         raise InventoryError("Only a draft PO can be edited. Use cancel and re-order instead.")
     expected = _date(expected_date, "Expected delivery")

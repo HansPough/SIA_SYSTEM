@@ -470,7 +470,8 @@ def get_adjustment(adj_id, scope):
 
 def can_review(user, adj):
     """(allowed, reason). Rules: pending only; a manager reviews their OWN location;
-    nobody reviews their own request; the owner reviews only requests raised by a manager."""
+    nobody reviews their own request. The owner can review any adjustment: an owner's decision
+    does not wait for, or depend on, anyone else."""
     if adj["status"] != "pending":
         return False, "This adjustment was already %s." % adj["status"]
     if adj["requested_by"] == user["id"]:
@@ -481,9 +482,7 @@ def can_review(user, adj):
             return False, "You can only approve adjustments for your own location."
         return True, ""
     if role == "owner":
-        if adj["requester_role"] in MANAGER_ROLES:
-            return True, ""
-        return False, "The manager of that location approves this one. You are only notified."
+        return True, ""
     return False, "Your role cannot approve adjustments."
 
 
@@ -536,7 +535,7 @@ def review_adjustment(user, adj_id, decision, remarks):
     decision = (decision or "").strip().lower()
     if decision not in ("approve", "reject"):
         raise InventoryError("Select approve or reject.")
-    if not (remarks or "").strip():
+    if not (remarks or "").strip() and user["role"] != "owner":      # the owner's decision needs no explanation
         raise InventoryError("Remarks are required.")
     if decision == "approve":
         for ln in adj["lines"]:
@@ -769,7 +768,7 @@ def review_void(user, issue_id, decision, remarks):
         raise InventoryError("Select confirm or reject.")
     remarks = (remarks or "").strip()
     if decision == "reject":
-        if not remarks:
+        if not remarks and user["role"] != "owner":
             raise InventoryError("Remarks are required when rejecting a void request.")
         _b().execute("UPDATE stock_issues SET status = 'posted', void_reason = NULL, void_requested_by = NULL, "
                      "void_requested_at = NULL WHERE id = :i", i=issue_id)

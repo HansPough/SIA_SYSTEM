@@ -158,7 +158,8 @@ def _qty_items_table(doc, st):
     cols = doc["qty_columns"]
     head = [Paragraph("<b>Code</b>", st["cell"]), Paragraph("<b>Item</b>", st["cell"])]
     head += [Paragraph("<b>%s</b>" % label, st["numhead"]) for _, label in cols]
-    head += [Paragraph("<b>Diff</b>", st["numhead"]), Paragraph("<b>Remarks</b>", st["cell"])]
+    has_notes = any(it.get("note") for it in doc["lines"])
+    head += [Paragraph("<b>Diff</b>", st["numhead"])] + ([Paragraph("<b>Remarks</b>", st["cell"])] if has_notes else [])
     rows = [head]
     for it in doc["lines"]:
         row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(_t(it.get("name")), st["cell"])]
@@ -166,7 +167,8 @@ def _qty_items_table(doc, st):
             value = it.get(key)
             row.append(Paragraph("–" if value is None else str(value), st["right"]))
         row.append(_diff_cell(it.get("diff"), st))
-        row.append(Paragraph(_t(it.get("note") or "–"), st["cell"]))
+        if has_notes:
+            row.append(Paragraph(_t(it.get("note") or "–"), st["cell"]))
         rows.append(row)
     if not doc["lines"]:
         rows.append([Paragraph("No items.", st["small"])] + [""] * (len(head) - 1))
@@ -178,9 +180,10 @@ def _qty_items_table(doc, st):
             value = totals.get(key)
             row.append(Paragraph("<b>%s</b>" % ("–" if value is None else value), st["right_b"]))
         row.append(_diff_cell(totals.get("diff"), st, bold=True))
-        row.append("")
+        if has_notes:
+            row.append("")
         rows.append(row)
-    widths = [22 * mm, 0] + [21 * mm] * len(cols) + [13 * mm, 34 * mm]
+    widths = [22 * mm, 0] + [21 * mm] * len(cols) + [13 * mm] + ([34 * mm] if has_notes else [])
     widths[1] = CONTENT_W - sum(widths)
     t = Table(rows, colWidths=widths, repeatRows=1)
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
@@ -202,7 +205,8 @@ def _items_table(doc, st):
     if doc.get("qty_columns"):
         return _qty_items_table(doc, st)
     prices = doc["show_prices"]
-    head = ["Code", "Item", "Qty"] + (["Unit price", "Amount"] if prices else []) + ["Note"]
+    has_notes = any(it.get("note") for it in doc["lines"])
+    head = ["Code", "Item", "Qty"] + (["Unit price", "Amount"] if prices else []) + (["Note"] if has_notes else [])
     rows = [[Paragraph("<b>%s</b>" % h, st["cell"]) for h in head]]
     for it in doc["lines"]:
         row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(_t(it.get("name")), st["cell"]),
@@ -210,19 +214,24 @@ def _items_table(doc, st):
         if prices:
             row += [Paragraph(_t(_amount_text(it.get("price"))), st["right"]),
                     Paragraph(_t(_amount_text(it.get("amount"))), st["right"])]
-        row.append(Paragraph(_t(it.get("note") or ""), st["cell"]))
+        if has_notes:
+            row.append(Paragraph(_t(it.get("note") or ""), st["cell"]))
         rows.append(row)
     if not doc["lines"]:
         rows.append([Paragraph("No items.", st["small"])] + [""] * (len(head) - 1))
     if prices and doc.get("total") is not None:
         pad = [""] * 2
         rows.append(pad + [Paragraph("<b>Total</b>", st["right"]), "",
-                           Paragraph("<b>%s</b>" % _t("{:,.2f}".format(float(doc["total"] or 0))), st["right"]), ""])
+                           Paragraph("<b>%s</b>" % _t("{:,.2f}".format(float(doc["total"] or 0))), st["right"])]
+                    + ([""] if has_notes else []))
 
+    note_w = [30 * mm] if prices else [50 * mm]
     if prices:
-        widths = [24 * mm, CONTENT_W - 24 * mm - 14 * mm - 24 * mm - 26 * mm - 30 * mm, 14 * mm, 24 * mm, 26 * mm, 30 * mm]
+        widths = [24 * mm, 0, 14 * mm, 24 * mm, 26 * mm] + (note_w if has_notes else [])
+        widths[1] = CONTENT_W - sum(widths)
     else:
-        widths = [26 * mm, CONTENT_W - 26 * mm - 18 * mm - 50 * mm, 18 * mm, 50 * mm]
+        widths = [26 * mm, 0, 18 * mm] + (note_w if has_notes else [])
+        widths[1] = CONTENT_W - sum(widths)
     t = Table(rows, colWidths=widths, repeatRows=1)
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
              ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -296,8 +305,6 @@ def build_pdf(doc, company="3T Tire Supply"):
     if doc.get("notes"):
         story += [Paragraph("Remarks", st["h2"])] + [Paragraph(_t(n), st["base"]) for n in doc["notes"]]
     story += [Spacer(1, 8), KeepTogether([Paragraph("Signatures", st["h2"])] + _signature_block(doc, st))]
-    if doc.get("system_note"):
-        story += [Spacer(1, 8), Paragraph(_t(doc["system_note"]), st["small"])]
 
     changed = any(s["changed"] for s in doc["slots"])
     ref = doc["doc_hash"][:12].upper()
@@ -306,8 +313,7 @@ def build_pdf(doc, company="3T Tire Supply"):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
-        canvas.drawString(MARGIN, 9 * mm, "%s  |  Signed electronically in the %s system  |  Content ref %s"
-                          % (doc["doc_no"], company, ref))
+        canvas.drawString(MARGIN, 9 * mm, "%s  |  Ref %s" % (doc["doc_no"], ref))
         canvas.drawRightString(PAGE_W - MARGIN, 9 * mm, "Page %d" % canvas.getPageNumber())
         if changed:
             canvas.setFillColor(WARN)

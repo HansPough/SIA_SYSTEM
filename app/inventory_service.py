@@ -318,7 +318,13 @@ def capped_list(values, limit=5):
 
 
 def write_audit(user_id, action, table_name, record_id=None, old=None, new=None, ip=None):
-    """One audit_log row. old / new are dicts (or None)."""
+    """One audit_log row. old / new are dicts (or None). The IP comes from the request when there is one."""
+    if ip is None:
+        try:
+            from flask import has_request_context, request
+            ip = (request.remote_addr or None) if has_request_context() else None
+        except Exception:
+            ip = None
     _backend.execute(
         "INSERT INTO audit_log (user_id, action, table_name, record_id, old_values, new_values, ip_address) "
         "VALUES (:u, :a, :t, :r, :o, :n, :ip)",

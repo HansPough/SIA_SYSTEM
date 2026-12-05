@@ -18,9 +18,9 @@
   </table></div>
   {% if ref.remarks %}<p><strong>Warehouse remarks:</strong> {{ ref.remarks }}</p>{% endif %}
   <div class="grid">
-    {{ m.field('Remarks', 'remarks', 'textarea', value='', col=2, help='Required when rejecting.') }}
+    {{ m.field('Remarks', 'remarks', 'textarea', value='', col=2) }}
   </div>
-  {{ m.signing_box('Approving signs the REF.') }}
+  {{ m.signing_box() }}
   <div class="actions">
     <span class="spacer"></span>
     <button type="submit" name="action" value="reject_ref" class="btn danger">Reject</button>

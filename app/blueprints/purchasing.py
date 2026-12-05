@@ -485,13 +485,13 @@ def po_detail(po_id):
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("%s signed and marked as sent." % po_no, "success")
+            flash("%s sent." % po_no, "success")
         return redirect(url_for("purchasing.po_detail", po_id=po_id))
     return render_template("purchasing/po_detail.html", po=po)
 
 
 @bp.route("/po/<int:po_id>/edit", methods=["GET", "POST"])
-@roles_required("warehouse_manager", "owner")
+@roles_required("owner")
 def po_edit(po_id):
     user = current_user()
     po = pur.get_po(po_id, user)
@@ -516,7 +516,7 @@ def po_edit(po_id):
 
 
 @bp.route("/po/<int:po_id>/cancel", methods=["GET", "POST"])
-@roles_required("warehouse_manager", "owner")
+@roles_required("owner")
 def po_cancel(po_id):
     user = current_user()
     po = pur.get_po(po_id, user)

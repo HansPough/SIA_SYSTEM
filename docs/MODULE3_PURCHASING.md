@@ -60,6 +60,24 @@ The owner's bell says **REFs ready for supplier choice** when every supplier on 
 
 Every process shows the same numbered strip: the REF (seven steps, worded for who is looking), requisition, PO, transfer, adjustment and discrepancy. The steps come from the status alone (`app/progress.py`); a cancelled or rejected document has no strip.
 
+## Who sends the PO
+
+The owner chooses the supplier, and **the owner sends the PO** (Sign & send PO), edits it before sending (expected date, terms) and cancels it. The warehouse manager only receives the goods. The owner's bell says *POs ready to send*; the manager is not alerted until the PO is sent and goods are due. The PO's second signature line is "Sent to supplier by (Owner)".
+
+## Owner decisions need nothing from anyone else
+
+The owner can review **any** adjustment, whoever raised it, and no owner decision asks for a written reason: approving or rejecting a REF, a supplier, an adjustment or a void request. Managers still have to give remarks when they review.
+
+## Documents
+
+No explanatory footer: each document ends with `Ref <12-character fingerprint>` only, on screen and in the PDF, and the "Generated automatically..." note is gone. The Note/Remarks column of an items table appears only when at least one line has a note.
+
+## Accounts and the audit log
+
+* **My account** (every role, from the top-right menu): shows the name, username, role, location and email, and changes the person's own password (current password, new password at least 8 characters, confirmation). The change is logged; the password never is.
+* **Admin > Users** (owner): create and edit users, change a name, email, role or location, deactivate, and **Reset password** (blank keeps the current one). The list shows each person's **last login** and the edit page links to their history.
+* **Admin > Audit log** (owner only): who, what, which record, what changed (old to new, secrets hidden), and the IP address. Filter by person, action, record type, date range or search text. Failed sign-ins are logged with the username that was tried.
+
 ## Plain forms
 
 Optional free-text boxes were removed from the creation forms: remarks on a requisition, REF, stock count, adjustment, sale, transfer assignment and the two receiving forms; terms on the RFQ and the approval screen; notes on a quotation; the per-row notes on the count sheet and the adjustment form; the customer name on a sale. The database columns are unchanged, so older records still show what was written. A reason is still asked where a rule needs one: rejecting, voiding, cancelling, dismissing an alert, dropping an item, and a transfer line sent short. PO terms can still be set on the Edit PO screen.

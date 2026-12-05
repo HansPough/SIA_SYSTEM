@@ -302,6 +302,7 @@ table.count-table col.w-qty { width: 120px; }
 table.count-table col.w-act { width: 1%; }
 [hidden] { display: none !important; }
 .filters select { width: auto; min-width: 150px; }
+.filters input[type=date] { width: auto; }
 dl.info { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; margin: 0; }
 dl.info dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
@@ -449,8 +450,7 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .signing-label { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .signing-who strong { display: block; font-size: 15px; }
 .signing-who small { color: var(--muted); }
-.signing-box p { margin: 8px 0 0; }
-.signing-hint { font-size: 12px; color: var(--warn); }
+.signing-add { display: inline-block; margin-top: 8px; font-size: 12.5px; }
 .sign-warn { color: var(--danger); font-weight: 700; font-size: 12px; margin-top: 4px; }
 .doc-prepared { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
 .todo-list { list-style: none; margin: 0; padding: 0; }
@@ -725,3 +725,11 @@ table.data .cmp-table tbody tr.is-chosen { background: #f4f4f2; }
 
 .not-offered { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .not-offered input { width: 16px; height: 16px; margin: 0; }
+
+/* ---------- audit log ---------- */
+.audit-table td { vertical-align: top; }
+.audit-table td small { display: block; color: var(--muted); }
+.audit-changes { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.audit-changes li { padding: 1px 0; overflow-wrap: anywhere; }
+.audit-changes li > span { color: var(--muted); text-transform: capitalize; }
+.audit-changes li > span::after { content: ":"; }

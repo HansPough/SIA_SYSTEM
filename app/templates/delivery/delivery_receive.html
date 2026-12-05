@@ -39,7 +39,7 @@
 </table></div>
 
 <h2>Sign</h2>
-{{ m.signing_box('Signs the receipt and the TS, and adds accepted units to shop stock.') }}
+{{ m.signing_box() }}
 <div class="actions">
   <button type="submit" name="action" value="sign_ar" class="btn primary">Sign &amp; confirm receipt</button>
   <a class="btn ghost" href="{{ url_for('delivery.delivery_list') }}">Back</a>

@@ -20,7 +20,7 @@
   {{ m.field('Reason', 'paper_reason', 'text', value=paper_reason) }}
 </div>
 {% endif %}
-{{ m.signing_box('Signs this transfer as released by you and releases the stock.') }}
+{{ m.signing_box() }}
 <div class="actions">
   <button type="submit" name="action" value="release_items_in_transit_" class="btn primary">Sign &amp; release</button>
   <a class="btn ghost" href="{{ url_for('delivery.transfer_detail', ts_id=ts.id) }}">Back</a>

@@ -18,7 +18,7 @@
 </tbody>
 </table></div>
 {% if not can_reserve %}</details>{% endif %}
-{% if can_reserve %}{{ m.signing_box('Reserving stock also signs this RF as noted by you (once).') }}{% endif %}
+{% if can_reserve %}{{ m.signing_box() }}{% endif %}
 <div class="actions">
   {% if can_reserve %}<button type="submit" name="action" value="reserve_stock" class="btn primary">Reserve stock</button>
   {% elif waiting_for_stock %}<span class="badge danger">Waiting for stock</span><a class="btn" href="{{ url_for('purchasing.alert_list') }}">Restock alerts</a>
