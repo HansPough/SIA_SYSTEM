@@ -32,8 +32,9 @@ Rules enforced in `admin_ops.py`:
   still has open paperwork: an open RF, an active or `in_transit` TS, an open PO, a pending
   stock adjustment or a void request waiting. The error names the documents; past five it
   lists the first five and says "…and N more".
-- An item cannot be deactivated while it has stock, or while it is on an open RF/REF/PO,
-  an active TS, a held reservation or a pending stock adjustment. The error names them,
+- An item cannot be deactivated while it has stock, or while it is on an open RF, an open
+  REF (including `pending_owner`), an open PO, an active TS, a held reservation or a pending
+  stock adjustment. The error names them,
   capped the same way.
 - The last active shop manager of a shop cannot be deactivated, moved to another location,
   or given another role while a delivery is `in_transit` to that shop or an AR there is
@@ -72,12 +73,14 @@ Every detail screen now has a **Print / Sign** button. The page:
 
 A REF can be ordered from more than one supplier. On **Choose suppliers**, each open item goes to exactly one
 supplier (a quotation or a regular supplier's agreed price) or is **kept open**; a supplier who quoted an item is
-listed once, with that quotation. The screen preselects the cheapest offer per item, prefills each row's
-**Qty to order** and shows its **subtotal**, plus a **split preview** with every supplier's items and estimated PO
-total before you submit. One approval is created **per supplier**;
-the owner sees every supplier of that submission on one approval screen and decides each one, and each approved
-supplier gets its own PO, which the warehouse manager sends. Choosing the same supplier again in a later RFQ round
-merges into that supplier's single approval and PO. The REF is "approved" only when nothing is still open and
+listed once, with that quotation. The screen preselects the cheapest offer per item that can supply the full remaining need when one exists;
+a cheaper offer with insufficient stock does not displace it. The system calculates order quantity from the
+REF's remaining need and the supplier's available quantity. It shows each row's **subtotal**, plus a
+**split preview** with every supplier's items and estimated PO total. Choosing a supplier saves the approved
+choice and immediately creates a draft PO for each supplier; there is no second approval. The owner sends each PO.
+Legacy pending choices still appear in Approvals for a separate owner decision. Choosing the
+same supplier again in a later RFQ round merges into that supplier's single approval and PO.
+The REF is "approved" only when nothing is still open and
 closes when all that was wanted has been received.
 
 If a supplier does not have an item: **Keep open**, then **Ask more suppliers (new RFQ)** on the REF (a new round
@@ -99,8 +102,9 @@ document content; if the document is changed afterwards, the page and PDF show a
 | RF | Requested by | shop manager | **Sign & send RF** |
 | RF | Noted by | warehouse manager | **Reserve stock** in the RF queue (once) |
 | REF | Prepared by | warehouse manager | **Sign & submit REF** |
-| REF, PO | Approved by | owner | **Approve** in Approvals (signs both) |
-| PO | Sent by | warehouse manager (the owner approves, so does not send) | **Sign & mark as sent** |
+| REF | Approved by | owner | **Approve & sign** on REF detail |
+| PO | Approved by | owner | Choose the supplier and select **Create PO** |
+| PO | Sent by | owner | **Sign & send PO** |
 | TS | Released by | warehouse manager | **Sign & release** |
 | TS | Driver | driver (no login) | **Driver signs** on the warehouse screen after loading (see below) |
 | TS, AR | Received by | shop manager | **Sign & confirm receipt** |

@@ -34,7 +34,12 @@
   <td class="nowrap">{% set href = record_url(r.table_name, r.record_id) %}{{ r.table_label }}{% if r.record_id %} {% if href %}<a href="{{ href }}">#{{ r.record_id }}</a>{% else %}#{{ r.record_id }}{% endif %}{% endif %}</td>
   <td>{% if r.changes %}<ul class="audit-changes">
     {% for field, before, after in r.changes[:4] %}<li><span>{{ field }}</span>{% if before is not none %} {{ before }} &rarr;{% endif %} <strong>{{ after if after is not none else '–' }}</strong></li>{% endfor %}
-    {% if r.changes|length > 4 %}<li class="muted">+{{ r.changes|length - 4 }} more</li>{% endif %}
+    {% if r.changes|length > 4 %}<li><details>
+      <summary class="muted">+{{ r.changes|length - 4 }} more — show all changes</summary>
+      <ul class="audit-changes">
+        {% for field, before, after in r.changes[4:] %}<li><span>{{ field }}</span>{% if before is not none %} {{ before }} &rarr;{% endif %} <strong>{{ after if after is not none else '–' }}</strong></li>{% endfor %}
+      </ul>
+    </details></li>{% endif %}
   </ul>{% else %}<span class="muted">–</span>{% endif %}</td>
   <td class="nowrap muted">{{ r.ip_address or '–' }}</td>
 </tr>

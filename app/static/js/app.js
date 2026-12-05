@@ -330,14 +330,34 @@ document.addEventListener("change", function (e) {
   var byItem = prices[sel.value] || {};
   document.querySelectorAll("#quote-lines tr[data-item-id]").forEach(function (row) {
     var input = row.querySelector("input[name='unit_price[]']");
+    var qty = row.querySelector("input[name='qty_offered[]']");
+    var box = row.querySelector("[data-not-offered]");
     var flag = row.querySelector(".agreed-flag");
     var agreed = byItem[row.getAttribute("data-item-id")];
+    var wasOffered = box && box.checked;
+    if (qty) {
+      qty.removeAttribute("data-was");
+      qty.removeAttribute("data-was-supplier");
+    }
+    if (input) {
+      input.removeAttribute("data-was");
+      input.removeAttribute("data-was-supplier");
+      input.removeAttribute("data-was-from-agreed");
+    }
     if (input) {
       input.value = agreed || "";
       if (agreed) { input.setAttribute("data-from-agreed", "1"); }
       else { input.removeAttribute("data-from-agreed"); }
+      syncQuotationLine(row);
     }
     if (flag) { flag.style.display = agreed ? "" : "none"; }
+    if (wasOffered && qty && input) {
+      qty.setAttribute("data-was", row.getAttribute("data-requested"));
+      qty.setAttribute("data-was-supplier", sel.value);
+      input.setAttribute("data-was", input.value);
+      input.setAttribute("data-was-supplier", sel.value);
+      if (agreed) { input.setAttribute("data-was-from-agreed", "1"); }
+    }
   });
 });
 // A price the user typed is their own answer, so the agreed-price badge goes away.
@@ -455,7 +475,7 @@ function updateDiff(row) {
 // offered line gets a plain message instead of the browser's. Nothing is disabled: the form sends quantity,
 // price and lead time as parallel lists, and a missing field would shift every later value onto the wrong item.
 (function () {
-  function sync(row) {
+  window.syncQuotationLine = function (row) {
     var qty = row.querySelector('input[name="qty_offered[]"]');
     var price = row.querySelector('input[name="unit_price[]"]');
     var box = row.querySelector("[data-not-offered]");
@@ -466,9 +486,9 @@ function updateDiff(row) {
     if (off) { price.removeAttribute("min"); } else { price.setAttribute("min", price.getAttribute("data-min")); }
     price.setCustomValidity(!off && !(parseFloat(price.value) > 0) ? "Enter the price, or tick Not offered." : "");
     row.classList.toggle("line-off", off);
-  }
+  };
   document.addEventListener("input", function (e) {
-    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"], input[name="unit_price[]"]')) { sync(e.target.closest("tr")); }
+    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"], input[name="unit_price[]"]')) { window.syncQuotationLine(e.target.closest("tr")); }
   });
   document.addEventListener("change", function (e) {
     if (!e.target || !e.target.matches || !e.target.matches("[data-not-offered]")) { return; }
@@ -476,14 +496,38 @@ function updateDiff(row) {
     var qty = row.querySelector('input[name="qty_offered[]"]');
     var price = row.querySelector('input[name="unit_price[]"]');
     if (e.target.checked) {
-      qty.setAttribute("data-was", qty.value); price.setAttribute("data-was", price.value);
+      var selected = document.getElementById("supplier_id");
+      var supplierId = selected ? selected.value : "";
+      qty.setAttribute("data-was", qty.value);
+      qty.setAttribute("data-was-supplier", supplierId);
+      price.setAttribute("data-was", price.value);
+      price.setAttribute("data-was-supplier", supplierId);
+      if (price.hasAttribute("data-from-agreed")) { price.setAttribute("data-was-from-agreed", "1"); }
+      else { price.removeAttribute("data-was-from-agreed"); }
       qty.value = 0; price.value = "";
+      price.removeAttribute("data-from-agreed");
+      var flag = row.querySelector(".agreed-flag");
+      if (flag) { flag.style.display = "none"; }
     } else {
       var was = qty.getAttribute("data-was");
-      qty.value = was && was !== "0" ? was : row.getAttribute("data-requested");
-      price.value = price.getAttribute("data-was") || "";
+      var selectedSupplier = document.getElementById("supplier_id");
+      var supplier = selectedSupplier ? selectedSupplier.value : "";
+      var sameSupplier = qty.getAttribute("data-was-supplier") === supplier
+        && price.getAttribute("data-was-supplier") === supplier;
+      qty.value = sameSupplier && was && was !== "0" ? was : row.getAttribute("data-requested");
+      var restoredPrice = sameSupplier ? (price.getAttribute("data-was") || "") : "";
+      price.value = restoredPrice;
+      var pricesNode = document.getElementById("supplier-prices"), prices = {};
+      try { prices = JSON.parse(pricesNode && pricesNode.textContent || "{}"); } catch (err) { prices = {}; }
+      var currentAgreed = (prices[supplier] || {})[row.getAttribute("data-item-id")];
+      var restoreAgreed = sameSupplier && price.getAttribute("data-was-from-agreed") === "1"
+        && restoredPrice === currentAgreed;
+      if (restoreAgreed) { price.setAttribute("data-from-agreed", "1"); }
+      else { price.removeAttribute("data-from-agreed"); }
+      var flag = row.querySelector(".agreed-flag");
+      if (flag) { flag.style.display = restoreAgreed ? "" : "none"; }
     }
-    sync(row);
+    window.syncQuotationLine(row);
   });
-  document.querySelectorAll("tr[data-item-id]").forEach(sync);
+  document.querySelectorAll("tr[data-item-id]").forEach(window.syncQuotationLine);
 })();

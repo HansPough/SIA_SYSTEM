@@ -1,9 +1,9 @@
 # Module 3 — Purchasing (what was built)
 
-The warehouse restocks through a **REF** (replenishment form). It asks suppliers for
-quotations (**RFQ**), records the replies, chooses a supplier, and the **owner approves the
-supplier and price**. Approval creates a **purchase order (PO)**; Delivery receives the goods
-later (Module 4).
+The warehouse restocks through a **REF** (replenishment form). After the owner approves the
+REF, the warehouse asks suppliers for quotations (**RFQ**) and records replies. The owner
+chooses suppliers; each choice is approved and immediately creates a draft **purchase order
+(PO)**. The owner sends the PO, and Delivery receives the goods later (Module 4).
 
 Files:
 
@@ -18,17 +18,21 @@ functions.
 ## Flow
 
 ```
-restock alert ──► REF (draft ─► submitted)
+restock alert ──► REF draft
                    │
-                   ├─ RFQ to suppliers ──► quotations (one per supplier)
-                   │                        │
-                   └─ regular supplier ─────┤ (agreed prices, no RFQ)
-                                            ▼
-                                choose quotation / agreed price
-                                            ▼
-                            purchase approval (owner: approve / reject)
-                                            ▼
-                          PO (draft) ─► sent ─► Delivery receives goods
+                   ▼
+             pending_owner
+                   │ owner approves & signs
+                   ▼
+                submitted
+                  /   \
+     RFQ to suppliers   regular supplier's agreed price
+          │                          │
+   quotations (one per supplier)    │
+          \                          /
+           owner chooses an offer
+                   │
+             PO (draft) ─► sent ─► Delivery receives goods
 ```
 
 ## Screens
@@ -42,7 +46,7 @@ restock alert ──► REF (draft ─► submitted)
 | REF cancel | `/purchasing/ref/<id>/cancel` | warehouse manager |
 | New RFQ | `/purchasing/ref/<id>/rfq/new` | warehouse manager |
 | Record quotation | `/purchasing/ref/<id>/quotation/new` | warehouse manager |
-| Choose supplier | `/purchasing/ref/<id>/compare` | warehouse manager |
+| Choose supplier | `/purchasing/ref/<id>/compare` | owner |
 | Approval list | `/purchasing/approvals` | owner, warehouse manager (own warehouse) |
 | Approval detail (approve/reject) | `/purchasing/approvals/<id>` | owner |
 | Withdraw a pending approval | `/purchasing/approvals/<id>/withdraw` (POST) | the warehouse manager who submitted it |
@@ -54,15 +58,15 @@ restock alert ──► REF (draft ─► submitted)
 
 The owner sees **Supplier A, Supplier B...** (never the name, contact or email) on the compare screen, on the REF page's replies table and on the RFQ page and its documents, so the choice is made on price, quantity and lead time. The real name shows on the PO and its approval record once the PO exists. The warehouse manager always sees real names. Letters follow the order suppliers were first asked on the REF's RFQs, then regular suppliers with an agreed price. Set `MASK_SUPPLIERS=0` (environment or `.env`) to show names everywhere.
 
-The owner's bell says **REFs ready for supplier choice** when every supplier on the latest RFQ has answered and at least one gave a price. Approvals that were already waiting for a decision before this change can still be decided on the Approvals page.
+The owner's bell says **REFs ready for supplier choice** when every supplier on the latest RFQ has answered and an active supplier has at least one unexpired, priced quotation. Approvals that were already waiting for a decision before this change can still be decided on the Approvals page.
 
 ## Progress strips
 
-Every process shows the same numbered strip: the REF (seven steps, worded for who is looking), requisition, PO, transfer, adjustment and discrepancy. The steps come from the status alone (`app/progress.py`); a cancelled or rejected document has no strip.
+The shared numbered strip for REFs, requisitions, POs, transfers, adjustments and discrepancies is derived from document status (`app/progress.py`). The REF's separate seven-step workflow and its role-specific *Next:* instruction come from `purchasing_ops.ref_flow`; for `rfq_sent`, that instruction also depends on supplier replies and whether an open item has a selectable offer (including a valid agreed price).
 
 ## Who sends the PO
 
-The owner chooses the supplier, and **the owner sends the PO** (Sign & send PO), edits it before sending (expected date, terms) and cancels it. The warehouse manager only receives the goods. The owner's bell says *POs ready to send*; the manager is not alerted until the PO is sent and goods are due. The PO's second signature line is "Sent to supplier by (Owner)".
+The owner chooses the supplier, which saves the approved choice and immediately creates a draft PO. **The owner sends the PO** (Sign & send PO), edits it before sending (expected date, terms) and cancels it. The warehouse manager only receives the goods. The owner's bell says *POs ready to send*; the manager is not alerted until the PO is sent and goods are due. The PO's second signature line is "Sent to supplier by (Owner)".
 
 ## Owner decisions need nothing from anyone else
 
@@ -87,26 +91,26 @@ Buttons are text only, the REF progress is a plain line of steps, and the REF an
 ## Supplier did not offer an item, or will not quote (migration 022)
 
 * **One line:** tick **Not offered** on the quotation line. Quantity becomes 0, the price is cleared and the line is skipped when saved. A price of 0 on an offered line shows "Enter the price, or tick Not offered."
-* **Whole supplier:** if every line is ticked Not offered, Save records the supplier as having answered with no prices (`rfq_suppliers.declined_at`) instead of giving an error. It shows as *Declined* and counts as a reply. Any prices that supplier gave earlier on this RFQ are cleared. A real quotation recorded later replaces the decline.
-* Saving returns to the RFQ page, where the Suppliers table shows the result and the next supplier to record.
+* **Whole supplier:** use **Supplier declined** to record an explicit decline. It shows as *Declined* and counts as a reply. Any prices that supplier gave earlier on this RFQ are cleared. A real quotation recorded later replaces the decline. An empty ordinary quotation submission is rejected and leaves the existing quotation unchanged.
+* **Save quotation** returns to the RFQ page. The warehouse manager selects the next supplier from the RFQ's Suppliers table.
 * Run `database/migrations/022_rfq_declined.sql` once.
 
 ## Documents
 
-Documents carry no status. On screen the status stays as a small chip in the toolbar above the document (it is the only place some pages show it); it is not on the paper, in print or in the PDF. The RFQ shows no status at all, and its details box holds only the reply-by date (plus the invited suppliers on the internal copy).
+Documents show their status in the toolbar and in the PDF header beside the date, so cancelled documents retain an explicit cancellation label. The RFQ shows no status, and its details box holds only the reply-by date (plus the invited suppliers on the internal copy).
 
 ## RFQ replies and "waiting for you" alerts
 
-* **Replies area** (REF page and RFQ page, `purchasing/_rfq_replies.html`): one block per RFQ. The summary line shows `n of m replied`, the **lowest comparable quote** (with the supplier's name), the reply-by date and links to the RFQ and its PDF. Under it, one row per supplier with a column for each fact: **Supplier, Status, Sent, Replied, Items, Quote, Actions**. Quotes are right-aligned, bold, in tabular numbers with the peso sign (`peso` filter). Dates are short (`day` filter: "Nov 25"). A round with more than five suppliers starts folded; older rounds start folded too.
+* **Replies area** (REF page and RFQ page, `purchasing/_rfq_replies.html`): one block per RFQ. The summary line shows `n of m replied`, the **lowest comparable quote** (with the supplier's name), the reply-by date and a link to the RFQ. Open the RFQ page to access its PDF. Under it, one row per supplier with a column for each fact: **Supplier, Status, Sent, Replied, Items, Quote, Actions**. Quotes are right-aligned, bold, in tabular numbers with the peso sign (`peso` filter). Dates are short (`day` filter: "Nov 25"). A round with more than five suppliers starts folded; older rounds start folded too.
 * **"Lowest" only counts quotes that cover every item of the RFQ.** A supplier that quoted 1 of 2 items has a smaller total that cannot be compared, so it is flagged ("1 of 2") and never called lowest. A quote replaced by a later one shows as *Replaced*.
-* **Alerts for the warehouse manager** (sidebar badge and bell, same counts as the dashboard): **POs ready to send** (owner-approved POs not yet sent) on *Purchase orders (PO)*, and **REFs ready for RFQ** (owner-approved REFs with no RFQ yet) on *Replenishments (REF)*. Each disappears as soon as the manager acts. The owner is not shown these.
+* **Alerts:** the owner's bell shows **POs ready to send** (draft POs not yet sent). The warehouse manager sees **REFs ready for RFQ** (owner-approved REFs with no RFQ yet) on *Replenishments (REF)*. Each disappears as soon as its action is completed.
 
 ## Order of work: the owner decides twice (migration 021)
 
 1. The warehouse manager signs and submits the **REF**. Its status is **Waiting for owner** (`pending_owner`).
-2. The **owner approves the REF** (or rejects it with a reason, which cancels it). Approving signs the REF's "Approved by (Owner)" line and sets it to **Ready for RFQ** (`submitted`). Until then there is no RFQ, no quotation and no supplier choice for that REF.
+2. The **owner approves the REF** (or rejects it; rejection remarks are optional, and rejection cancels it). Approving signs the REF's "Approved by (Owner)" line and sets it to **Ready for RFQ** (`submitted`). Until then there is no RFQ, no quotation and no supplier choice for that REF.
 3. The warehouse manager sends the **RFQ** and **records each supplier's reply**. Only the manager types replies; the owner can read them but not enter them.
-4. The **owner chooses the supplier** for each item from the replies. Every supplier picked gets its **PO straight away** (signed by the owner), and the manager is alerted that it is ready to send. There is no separate approval step any more; a choice made on the compare screen is the approval.
+4. The **owner chooses the supplier** for each item from the replies. The system derives quantities from remaining need and each offer; **Create PO** saves the approved choice and immediately creates a draft PO for each supplier. The owner sends the PO. There is no second approval for this path; legacy pending approvals remain separately decidable on the Approvals page.
 
 * The owner finds REFs waiting in **Approvals** (a section at the top), in the sidebar badge and in the dashboard "Approvals" tile.
 * REFs already past `draft` when migration 021 ran stay as they are and are treated as already approved. Nothing in flight stops.
@@ -116,21 +120,21 @@ Documents carry no status. On screen the status stays as a small chip in the too
 
 The screen shows one card per item with every offer in aligned columns: unit price, how far above the lowest, quantity it can supply, lead time, valid until, and the total for the quantity needed.
 
-* **One flat "Lowest price" label** (`purchasing_ops._annotate_offers`) on the cheapest offer, given only when there are at least two different prices. There is no 2nd or 3rd place and no gradients.
+* **One flat "Lowest price" label** (`purchasing_ops._annotate_offers`) on every offer tied at the lowest price, given only when there are at least two different prices. There is no 2nd or 3rd place and no gradients.
 * **Other labels** appear only when they tell you something the columns do not: *Fastest* (shortest stated lead time, only when lead times differ), *Agreed price*, *Short by N*, *Expired*.
-* **No order-quantity box.** The REF already fixes the quantity: each supplier is ordered everything still needed, or what it can cover. A line left open stays open for another round.
+* **No order-quantity box.** The system derives the order quantity from the REF's remaining need and the supplier's available quantity. A line left open stays open for another round.
 * Each item card has three parts: its own numbers (requested, ordered, dropped, still needed), the offers table, and a footer with the selected supplier and subtotal.
 * The labels are display only. They never change which offer is pre-selected (the cheapest offer that covers the full quantity).
-* **The owner's approval screen** shows, under each item, the chosen price against every other offer in one table: Supplier, Basis, Unit price, Lead time, Total for the quantity, and *Against chosen* (the difference in ₱ and %). If a cheaper offer was passed over, the table opens by itself ("2 cheaper offers not chosen"); if the chosen price is the lowest it stays folded ("Lowest of 3 offers"). A cheaper offer that cannot cover the quantity says by how much it falls short.
+* **Legacy pending approvals** show, under each item, the chosen price against every other offer in one table: Supplier, Basis, Unit price, Lead time, Total for the quantity, and *Against chosen* (the difference in ₱ and %). If a cheaper offer was passed over, the table opens by itself ("2 cheaper offers not chosen"); if the chosen price is the lowest it stays folded ("Lowest of 3 offers"). A cheaper offer that cannot cover the quantity says by how much it falls short.
 
 ## RFQ document and button standard (migration 020)
 
 * **The RFQ is a document.** *Sign & create RFQ* signs it (Prepared by, warehouse manager), freezes the items it asks about in `rfq_items` (a later round lists only what was still open) and opens the RFQ page at `/purchasing/ref/<id>/rfq/<rfq_id>`. The document is laid out like the PO (items, **Unit price**, **Amount**, total) with no status badge. A supplier's copy shows the prices that supplier quoted; the internal copy shows dashes. The page also has a **Suppliers** tracker (copy, PDF, record reply, replied or waiting) and the lifecycle. `/documents/RFQ/<id>` and `.pdf` work like every other document.
 * **One copy per supplier.** `?supplier=<id>` addresses the copy to that supplier and does not name the others; without it the copy is internal and lists everyone invited. The addressee is not part of the content fingerprint, so a supplier copy never shows "changed after signing".
-* **Older RFQs.** Run `database/migrations/020_rfq_document.sql` once (it also allows `RFQ` in the `document_signatures` check). It fills `rfq_items` best-effort: the items each RFQ's suppliers quoted, else every item of the REF. An RFQ with no `rfq_items` rows falls back to the REF's items, and a manager can sign it from its page.
-* **REF page.** A six-step strip (REF, RFQ, Quotes, Approval, Purchase order, Receiving) with one *Next:* sentence (`purchasing_ops.ref_flow`). Buttons appear once, in the bottom bar: Cancel on the left, other actions, the one main action, Back last.
-* **Quotations.** *Save & next supplier* jumps to the next supplier of the RFQ that has not replied, and to the REF when none are left.
-* **Press once.** Every POST form shows a spinner on the pressed button and ignores a second submit. The button is deliberately not `disabled` (that would drop its `action` value).
+* **Older RFQs.** Run `database/migrations/020_rfq_document.sql` once (it also allows `RFQ` in the `document_signatures` check). For a single-round REF, it fills every REF item even when a partial quote already created rows. For ambiguous multi-round history, it keeps quote-derived rows and reconstructs every REF item only when a round has no rows. An RFQ with no `rfq_items` rows falls back to the REF's items, and a manager can sign it from its page.
+* **REF page.** A seven-step strip (REF, initial owner decision, RFQ, Quotes, Supplier choice, Purchase order, Receiving) with one *Next:* sentence (`purchasing_ops.ref_flow`). Regular purchasing actions appear once, in the bottom bar; they are not duplicated as header buttons.
+* **Quotations.** The single **Save quotation** button returns to the RFQ page. The manager selects the next supplier from the RFQ's supplier table.
+* **Press once.** The script skips opted-out forms (`data-no-guard`) and forms whose target is not the current page. For an eligible submission, it shows a loading indicator when a matching button is found and suppresses repeat submissions only while the guard is active. The guard releases after 20 seconds even if the request has not returned. The button is deliberately not `disabled` (that would drop its `action` value).
 
 ## Decisions made while building it
 
@@ -145,21 +149,21 @@ The screen shows one card per item with every offer in aligned columns: unit pri
 | Quotations | One per supplier per RFQ. Saving the same supplier again **replaces** their lines and totals. `qty_offered` can be less than requested (0 = not offered). |
 | Quotation supplier list | Every **active** supplier is listed, with the ones the RFQ was sent to first. A supplier who replied but was not recorded as sent is accepted and added to `rfq_suppliers` (with `sent_at` left empty), instead of refusing the reply. |
 | Quotation prices | Opening the page selects the RFQ supplier and fills the unit-price boxes from that supplier's valid `supplier_items.agreed_price` rows, so 40+ lines do not have to be typed. Opening a supplier who already has a quotation reloads that quotation's quantities and prices; the screen says the user must change a price to what the supplier actually quoted. A unit price must be more than zero: an item the supplier did not offer is entered with **quantity 0**, not price 0. A stored 0-price line is never offered on **Choose suppliers** (the screen names that supplier and asks for the quotation again), so it cannot become the "cheapest" preselected supplier. |
-| Quotation expiry | A quotation whose `valid_until` is before today is never offered on **Choose suppliers**, and if it is somehow chosen it refuses to send for approval (record a fresh quotation first). When the same regular supplier has a valid agreed price for that item, their agreed price is offered in place of the expired quotation (labelled "agreed price"); an expired quotation only blocks the supplier when there is no agreed price to fall back to. |
+| Quotation expiry | A quotation whose `valid_until` is before today is never offered on **Choose suppliers**, and a stale choice is rejected before a PO can be created (record a fresh quotation first). When the same regular supplier has a valid agreed price for that item, their agreed price is offered in place of the expired quotation (labelled "agreed price"); an expired quotation only blocks the supplier when there is no agreed price to fall back to. |
 | Quotation rounds | The Record quotation screen loads the supplier's **newest reply on the REF**, whichever RFQ round it came from, so a later round starts from their earlier quantities and prices. Saving records the reply under the current RFQ. A line re-quoted in a later round marks the older line `superseded_at`, and Choose suppliers ignores superseded lines, so a stale round-1 price can never win as "cheapest". Lines for items the supplier did not re-quote stay valid. A quotation whose lines were all replaced shows "replaced by a later quotation" on the REF page. |
 | Agreed-price prefill | Prices filled from `supplier_items.agreed_price` are labelled "agreed price" in the row and explained above the items table, so they are not mistaken for the supplier's reply. The label clears when the user types the quoted price. |
-| Expected delivery | The owner's approval screen prefills Expected delivery with the **quotation date + the largest lead time** among the pending quotations (never in the past). The owner can change it; one date is used on every PO approved in that batch. Agreed-price approvals have no lead time, so the field stays empty. |
+| Expected delivery | For legacy pending approvals, the expected date suggestion uses the quotation date and lead times on the selected approval lines. The owner can change it; agreed-price lines have no quotation source or lead time. |
 | Partial quotation | A quotation does not have to cover every REF line: items it does not offer simply stay open, and can go to another supplier, a later RFQ round, or a regular supplier's agreed price. The approval page lists the lines still open for the REF so the owner knows what the PO does not cover. |
 | ROP = 0 | A ROP of 0 is a real threshold, not "not set up": the item appears on the restock alert as soon as available stock reaches 0. Only an item with **no** `item_location_settings` row is treated as not configured. |
-| Choosing a supplier | **Choose suppliers** splits an REF **item by item**: each open item is sent to exactly one supplier — a recorded quotation, or a regular supplier's valid agreed prices — or kept open. A supplier who quoted an item appears **once**, with the quotation; their agreed price is only offered for items they did not quote (or quoted with an expired quotation). The preselected offer is the cheapest per item. A **Quick select** bar above the table resets every row to its lowest-priced valid offer (**Cheapest per item**) or picks one supplier everywhere they have a valid offer; each supplier pill shows their item coverage and grand total at max quantities (e.g. "Sup A (2/2 · 400.00)"), and items a supplier does not cover keep their current selection. Each row has its **Qty to order** prefilled with the quantity that will be ordered and its **subtotal** (qty × unit price), updated when the offer or quantity changes. A **split preview** shows, per supplier, the item count, the lines and the estimated PO total; the extra Record quotation button is not repeated at the bottom (Send for approval and Back only). The screen works without an RFQ at all when agreed prices exist. One `purchase_approvals` row (decision `pending`) is written **per supplier**, all sharing a `batch_id`; the same supplier chosen across two RFQ rounds merges into a single approval. Lines of one supplier are always grouped into **one** approval and **one** PO, even when some lines use a quotation price and others their standing agreed price — that approval has `basis = 'mixed'`. `basis = 'quotation'` with `quotation_id` is used only when every line came from the same single quotation. |
-| REF page next steps | Record quotation, Choose suppliers and Ask more suppliers also sit in the **page header**, so the next step does not require scrolling past the document and its signatures. The same buttons stay in the bottom action bar. |
+| Choosing a supplier | **Choose suppliers** splits an REF **item by item**: each open item is sent to exactly one supplier — a recorded quotation, or a regular supplier's valid agreed prices — or kept open. A supplier who quoted an item appears **once**, with the quotation; their agreed price is only offered for items they did not quote (or quoted with an expired or exhausted quotation). The initial preselection chooses the cheapest offer that can cover the full required quantity when such an offer exists; a cheaper offer with insufficient availability does not displace it. If no offer covers the full quantity, the system preselects an offer with the greatest available quantity. A **Quick select** bar is separate: **Cheapest per item** resets every row to its lowest-priced valid offer, or a supplier action picks that supplier everywhere they have a valid offer; each supplier pill shows their item coverage and grand total at max quantities (e.g. "Sup A (2/2 · 400.00)"), and items a supplier does not cover keep their current selection. The system derives each order quantity from remaining need and supplier availability. A **split preview** shows, per supplier, the item count, the lines and estimated PO total. **Create PO** saves the approved choice and immediately creates a draft PO for each supplier; the owner sends it. This path is distinct from legacy pending approvals, which still need a separate decision. Mixed quotation/agreed-price lines from one supplier are grouped into one PO. |
+| REF page next steps | Regular purchasing actions appear only in the **bottom action bar**, not as duplicate header buttons. |
 | Dropping an item | Only on the REF page (**Reason to drop...** / **Drop**), never on Choose suppliers. A real reason (at least 5 characters, not just "drop") is required, and if the item is still at or below its reorder point it shows up in the restock alerts again. A dropped item can be restored from the REF page and then needs a supplier again. |
-| Approving | Owner only. The approval form can capture the **expected delivery date** and **PO terms**; approval creates the **PO as a draft** (no email), sets the REF to `approved`, and writes the audit row. The PO page has "Mark as sent" for the warehouse manager/owner. |
-| Rejecting | Remarks are required. The REF goes back to `submitted` so the warehouse can choose again; no PO is made. |
+| Approving | Owner only for legacy pending choices. Approval creates the **PO as a draft** (no email) and writes the audit row. The REF becomes `approved` only when no quantity remains open; if rejected quantities remain open, it returns to `rfq_sent`. Set PO terms on **Edit PO** after approval. The expected delivery date can still be set during approval and changed on Edit PO. The owner sends the PO. |
+| Rejecting | Remarks are optional. Rejecting a REF cancels it whether or not a remark is entered. For legacy supplier choices, the owner can reject without a written reason; rejected lines return to the warehouse and no PO is made. |
 | Edit PO | A `draft` PO can change its expected delivery date and terms. Items and prices stay as the owner approved them; cancel and re-order if they must change. |
-| Cancel PO | A `draft` or `sent` PO can be cancelled with a reason. If no other PO is active for the REF, the REF goes back to `submitted`. A partially received PO cannot be cancelled. |
+| Cancel PO | A `draft` or `sent` PO can be cancelled with a reason. If no other PO is active for the REF, the REF returns to `rfq_sent` when an RFQ already exists, so the warehouse can continue that round; without an RFQ it returns to `submitted`. A partially received PO cannot be cancelled. |
 | Supplier returns | Removed. Goods that are short or rejected at receiving are handled by the discrepancy report. The tables `supplier_returns` and `supplier_return_items` stay in the database so old data is kept, but no screen uses them. |
-| Cancel REF | Only `draft`, `submitted` or `rfq_sent`, with a reason. `for_approval` cannot be cancelled (the owner must decide first); approved/receiving/closed cannot either. Cancelling also closes the RFQ. |
+| Cancel REF | `draft`, `pending_owner`, `submitted` or `rfq_sent` can be cancelled with a reason. `for_approval` cannot be cancelled (the owner must decide first); approved/receiving/closed cannot either. Cancelling also closes the RFQ. |
 | Withdraw approval | The **Withdraw** button on the approval row of the REF page deletes a `pending` approval before the owner acts: the lines are free again, the REF returns to `submitted`/`rfq_sent`, and the items can go to another supplier or an agreed price. Only the account that submitted it (same warehouse manager) can withdraw; an approved or rejected approval cannot be withdrawn (`for_approval` otherwise waits for the owner's decision). |
 | Receiving | Delivery's `delivery.receiving_check` screen records the RM; accepted stock is added and short/rejected stock opens a DR. |
 | PO numbers | `inv.next_doc_no("PO")`; REF/RFQ use `REF`/`RFQ`. A failed save rolls back, so no number is burned. |
@@ -207,7 +211,7 @@ the real database; delete the demo suppliers before go-live.
 (Inventory, Requisition, Purchasing, Delivery, admin/login and printable documents).
 
 A full flow was also run by hand on PostgreSQL: supplier → REF → RFQ → quotation → compare →
-owner approval → PO → mark sent. Totals and statuses were correct.
+owner choice → draft PO → owner sends it. Totals and statuses were correct.
 
 Not done by design: sending email, receiving goods (Module 4), editing a REF after it is
 submitted.

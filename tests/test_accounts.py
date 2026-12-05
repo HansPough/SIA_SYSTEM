@@ -137,7 +137,8 @@ class AuditLogTests(Base):
         choices = admin_ops.audit_choices()
         self.assertIn("create", choices["actions"])
         self.assertIn("replenishments", choices["tables"])
-        self.assertIn("whmgr", [u["full_name"] for u in choices["users"]] + ["whmgr"])
+        whmgr_name = self.be.one("SELECT full_name FROM users WHERE id = :i", i=self.uid["whmgr"])["full_name"]
+        self.assertIn(whmgr_name, [u["full_name"] for u in choices["users"]])
 
     def test_changes_show_only_what_changed_and_never_a_secret(self):
         d = admin_ops.describe_changes({"status": "draft", "qty": 5}, {"status": "submitted", "qty": 5, "ref_no": "R-1"})
@@ -147,6 +148,19 @@ class AuditLogTests(Base):
         self.assertEqual(admin_ops.describe_changes(None, None), [])
         self.assertEqual(admin_ops.describe_changes('{"a": 1}', '{"a": 2}'), [("a", "1", "2")])      # text from SQLite
         self.assertEqual(admin_ops.describe_changes({"note": "x" * 200}, {})[0][1].endswith("…"), True)
+
+    def test_audit_change_preview_can_expand_accessibly(self):
+        self.be.execute(
+            "INSERT INTO audit_log (user_id, action, table_name, record_id, old_values, new_values) "
+            "VALUES (:u, 'update', 'users', :r, '{}', :n)",
+            u=self.uid["owner"], r=self.uid["owner"],
+            n=json.dumps({"field%d" % i: i for i in range(6)}))
+        self.be.commit()
+        self.login("owner")
+        page = self.c.get("/admin/audit").get_data(as_text=True)
+        self.assertIn("<details>", page)
+        self.assertRegex(page, r"\+2 more\s+— show all changes")
+        self.assertIn("field5", page)
 
     def test_a_user_edit_is_in_the_log_and_the_user_page_links_to_their_history(self):
         self.login("owner")

@@ -21,6 +21,9 @@ WAREHOUSE_ROLES = ("warehouse_manager", "warehouse_staff")
 def _b():
     return inv.backend()
 
+def _lock(sql):
+    return sql + " FOR UPDATE" if inv._backend_supports_locking else sql
+
 
 def _like(q):
     return "%" + q.strip().lower() + "%"
@@ -159,6 +162,7 @@ def save_user(actor, user_id, data):
             leaving = (not is_active or role["code"] != "shop_manager"
                        or new_location_id != old["location_id"])
             if leaving:
+                _b().one(_lock("SELECT id FROM locations WHERE id = :l"), l=old["location_id"])
                 waiting = _shop_manager_waiting(old["location_id"], user_id)
                 if waiting:
                     action = "deactivate" if not is_active else "remove"

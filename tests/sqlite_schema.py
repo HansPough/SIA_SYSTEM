@@ -94,7 +94,8 @@ CREATE TABLE purchase_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, ref_id IN
   quotation_id INTEGER, decision TEXT DEFAULT 'pending', submitted_by INTEGER, submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
   decided_by INTEGER, decided_at TEXT, remarks TEXT, batch_id INTEGER);
 CREATE TABLE purchase_approval_items (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_id INTEGER,
-  replenishment_item_id INTEGER, item_id INTEGER, qty INTEGER, unit_price NUMERIC, UNIQUE (approval_id, replenishment_item_id));
+  replenishment_item_id INTEGER, item_id INTEGER, qty INTEGER, unit_price NUMERIC, quotation_id INTEGER,
+  lead_time_days INTEGER, UNIQUE (approval_id, replenishment_item_id));
 CREATE TABLE purchase_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, po_no TEXT UNIQUE, ref_id INTEGER, supplier_id INTEGER,
   approval_id INTEGER UNIQUE, po_date TEXT, expected_date TEXT, terms TEXT, status TEXT DEFAULT 'draft',
   total_amount REAL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, sent_at TEXT);

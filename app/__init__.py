@@ -17,8 +17,6 @@ from . import live as live_state
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    from . import purchasing_ops
-    purchasing_ops.MASK_SUPPLIERS = app.config["MASK_SUPPLIERS"]
     db.init_app(app)
     # Updated styling and navigation must get new URLs after a deployment.
     asset_versions = {

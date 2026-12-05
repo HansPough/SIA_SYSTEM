@@ -91,7 +91,7 @@
 </div></td>
 <td>{% if po %}<a href="{{ url_for('purchasing.po_detail', po_id=po.id) }}">{{ po.po_no }}</a>
   &mdash; {{ po.status|po_status }}, {{ (po.total_amount if po.total_amount else po.lines_total)|money }}
-  {% if po.status == 'draft' and current_role == 'warehouse_manager' %}
+  {% if po.status == 'draft' and current_role == 'owner' %}
   <a class="btn small primary" href="{{ url_for('purchasing.po_detail', po_id=po.id) }}">Send PO</a>
   {% endif %}{% else %}–{% endif %}</td></tr>
 {% endfor %}

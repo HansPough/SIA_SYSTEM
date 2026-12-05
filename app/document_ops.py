@@ -249,6 +249,8 @@ def _load_rfq(doc_id, user, supplier_id=None):
     if rq is None:
         return None
     chosen = next((s for s in rq["suppliers"] if supplier_id and s["supplier_id"] == supplier_id), None)
+    if supplier_id is not None and chosen is None:
+        return None
     quote = pur.rfq_supplier_quote(doc_id, chosen["supplier_id"]) if chosen and chosen["quotation_id"] else None
     items, asked, total = [], [], None
     for l in rq["items"]:

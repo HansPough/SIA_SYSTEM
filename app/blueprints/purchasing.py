@@ -300,11 +300,17 @@ def quotation_new(ref_id):
         return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
+            lines = _lines("ref_item_id[]", "qty_offered[]", "unit_price[]", "lead_time_days[]")
+            not_offered = set(request.form.getlist("not_offered[]"))
+            lines = [(rid, "0" if str(rid) in not_offered else qty, price, lead)
+                     for rid, qty, price, lead in lines]
             qid, supplier_name = pur.save_quotation(
                 user, ref_id, request.form.get("supplier_id"), request.form.get("quotation_ref"),
                 request.form.get("quotation_date"), request.form.get("valid_until"),
                 request.form.get("notes"),
-                _lines("ref_item_id[]", "qty_offered[]", "unit_price[]", "lead_time_days[]"))
+                lines,
+                rfq_id=request.form.get("rfq_id"),
+                decline=request.form.get("action") == "decline")
             inv.commit()
         except InventoryError as e:
             inv.rollback()

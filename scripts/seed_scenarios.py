@@ -455,13 +455,21 @@ def run(app):
             "unit_price[]": ["%.2f" % r[2] for r in rows], "lead_time_days[]": [r[3] for r in rows]}, "quotation")
         return latest("quotations")
 
-    def choose(ref_id, picks):
+    def choose(ref_id, picks, pending=False):
         """picks: {item_id: 'q:<id>' | 'a:<supplier id>' | 'open'}"""
         ids = line_ids(ref_id)
         data = {}
         for item_id, choice in picks.items():
             data["choice_%d" % ids[item_id]] = choice
-        whmgr.post("/purchasing/ref/%d/compare" % ref_id, data, "choose suppliers")
+        if pending:
+            from app import purchasing_ops
+            owner_id = q1("SELECT id FROM users WHERE username = 'owner'")["id"]
+            purchasing_ops.submit_choices(
+                {"id": owner_id, "role": "owner", "location_id": None}, ref_id,
+                {ids[item_id]: (choice, "") for item_id, choice in picks.items()})
+            inv.commit()
+            return
+        owner.post("/purchasing/ref/%d/compare" % ref_id, data, "choose suppliers")
 
     def pending_approval_ids():
         return [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE decision = 'pending' ORDER BY id")]
@@ -502,13 +510,13 @@ def run(app):
     whmgr.post("/purchasing/ref/new", {"remarks": "Regular supplier agreed prices exist", "action": "submit_ref",
                "item_id[]": [agreed[0]["id"], agreed[1]["id"]], "qty_requested[]": [12, 12], "reason[]": ["below_rop"] * 2}, "REF")
     approve_ref(latest("replenishments"))
-    note("REF", "REF submitted and approved (agreed prices exist)", latest("replenishments", "ref_no"), "whmgr",
-         "Choose suppliers: pick 'agreed price' without sending an RFQ")
+    note("REF", "REF submitted and approved (agreed prices exist)", latest("replenishments", "ref_no"), "owner",
+         "Choose suppliers: pick 'agreed price' to create a draft PO without sending an RFQ")
     # P2b: a REF still waiting for the owner: the owner approves or rejects it
     whmgr.post("/purchasing/ref/new", {"remarks": "Waiting for the owner", "action": "submit_ref",
                "item_id[]": [agreed[2]["id"], agreed[3]["id"]], "qty_requested[]": [15, 15], "reason[]": ["below_rop"] * 2}, "REF")
     note("REF", "REF waiting for the OWNER's approval", latest("replenishments", "ref_no"), "owner",
-         "Approvals: 'Replenishment forms waiting for your approval' > Review > Approve & sign (or reject with a reason)")
+         "Approvals: 'Replenishment forms waiting for your approval' > Review > Approve & sign (or reject; remarks are optional)")
     used_agreed = {agreed[0]["id"], agreed[1]["id"]}
     pi = iter([i for i in pool if i["id"] not in used_agreed])
 
@@ -521,7 +529,7 @@ def run(app):
     rfq(ref_id, [S1, S2, S3])
     quote(ref_id, S3, [(its[0], 20, 1400, 7), (its[1], 20, 1350, 7)])
     quote(ref_id, S2, [(its[1], 20, 1380, 5), (its[2], 20, 1420, 5)])
-    note("REF", "Quotes in: mixed suppliers, 1 item unquoted", ref_no, "whmgr",
+    note("REF", "Quotes in: mixed suppliers, 1 item unquoted", ref_no, "owner",
          "Choose suppliers: split items across suppliers; item 4 has NO supplier: keep open")
 
     # P5: two suppliers waiting for the owner
@@ -530,8 +538,8 @@ def run(app):
     q1_ = quote(ref_id, S1, [(its[0], 20, 1300, 7)])
     q2_ = quote(ref_id, S2, [(its[1], 20, 1250, 6)])
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q2_})
-    note("Approvals", "Two suppliers waiting for the OWNER", ref_no, "owner",
-         "Approvals: approve one, reject the other (rejecting needs remarks)")
+    note("PO", "Two draft POs created by the owner's supplier choice", ref_no, "owner",
+         "Purchase orders: review both draft POs and send them")
 
     # P6: approved, two POs: one sent, one ready
     ref_id, ref_no, its = ref(2)
@@ -539,25 +547,17 @@ def run(app):
     q1_ = quote(ref_id, S1, [(its[0], 20, 1500, 7)])
     q3_ = quote(ref_id, S3, [(its[1], 20, 1480, 7)])
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_})
-    # approve ONLY this REF's approvals (the pending list also holds P5): decide by approval id order
-    mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
-    data = {"remarks": "OK", "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": "30 days"}
-    for aid in mine:
-        data["decision_%d" % aid] = "approve"
-    owner.post("/purchasing/approvals/%d" % mine[0], data, "owner approves REF")
+    # Choosing the suppliers creates their approved draft POs immediately.
     po_a, po_b = po_of(ref_id)
-    whmgr.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
+    owner.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
     note("PO", "PO SENT (waiting for goods)", po_a["po_no"], "whstaff", "Receiving from suppliers > Check goods")
-    note("PO", "PO READY to send (owner approved)", po_b["po_no"], "whmgr", "Press 'Sign & mark as sent'")
+    note("PO", "PO READY to send (owner chose supplier)", po_b["po_no"], "owner", "Press 'Sign & send PO'")
 
     # P7: partly ordered: one item open
     ref_id, ref_no, its = ref(3)
     rfq(ref_id, [S1])
     q1_ = quote(ref_id, S1, [(its[0], 20, 1390, 7), (its[1], 20, 1410, 7)])
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q1_, its[2]["id"]: "open"})
-    mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
-    owner.post("/purchasing/approvals/%d" % mine[0], {"decision_%d" % mine[0]: "approve", "remarks": "OK",
-               "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": ""}, "owner approves")
     note("REF", "Partly ordered (1 item still open)", ref_no, "whmgr", "'Ask more suppliers (new RFQ)' for the open item")
 
     # P8: an item given up, can be restored
@@ -565,9 +565,6 @@ def run(app):
     rfq(ref_id, [S3])
     q3_ = quote(ref_id, S3, [(its[0], 20, 1405, 7)])
     choose(ref_id, {its[0]["id"]: "q:%d" % q3_, its[1]["id"]: "open"})
-    mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
-    owner.post("/purchasing/approvals/%d" % mine[0], {"decision_%d" % mine[0]: "approve", "remarks": "OK",
-               "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": ""}, "owner approves")
     whmgr.post("/purchasing/ref/%d/drop" % ref_id, {"ref_item_id": line_ids(ref_id)[its[1]["id"]],
                "reason": "Maker discontinued this size"}, "give up an item")
     note("REF", "An item was GIVEN UP (can be restored)", ref_no, "whmgr", "Press 'Restore' on the dropped item")
@@ -577,7 +574,8 @@ def run(app):
     rfq(ref_id, [S3])
     quote(ref_id, S3, [(its[0], 20, 1399, 7)])
     x("UPDATE quotations SET valid_until = :d WHERE id = (SELECT MAX(id) FROM quotations)", d=(TODAY - dt.timedelta(days=5)).isoformat())
-    note("REF", "Quotation EXPIRED", ref_no, "whmgr", "Choose suppliers: the expired offer is disabled; record a fresh one")
+    note("REF", "Quotation EXPIRED", ref_no, "owner",
+         "Choose suppliers: the expired offer is disabled; the warehouse manager can record a fresh one")
 
     # P10: cancelled
     ref_id, ref_no, its = ref(1)
@@ -592,11 +590,8 @@ def run(app):
         rfq(ref_id, [S1])
         qid = quote(ref_id, S1, [(i, qty, price, 7) for i in its])
         choose(ref_id, {i["id"]: "q:%d" % qid for i in its})
-        mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
-        owner.post("/purchasing/approvals/%d" % mine[0], {"decision_%d" % mine[0]: "approve", "remarks": "OK",
-                   "expected_date": (TODAY + dt.timedelta(days=5)).isoformat(), "terms": ""}, "owner approves")
         po = po_of(ref_id)[0]
-        whmgr.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
+        owner.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
         return ref_id, ref_no, po
 
     receipts = [0]
@@ -663,7 +658,7 @@ def run(app):
     rfq(ref_id, [S1, S3])
     q1_ = quote(ref_id, S1, [(its[0], 20, 1700, 7)])
     q3_ = quote(ref_id, S3, [(its[1], 20, 1320, 7)])
-    choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_})
+    choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_}, pending=True)
     mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
     d = {"remarks": "Highland price is too high", "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": ""}
     for aid in mine:

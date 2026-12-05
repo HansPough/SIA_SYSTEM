@@ -598,7 +598,7 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .chip-fast { background: #e0ecfb; color: #14427a; }
 
 /* Phone: each offer becomes a small card, with the column names shown in front of the numbers. */
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .offers-head { display: none; }
   .offer { grid-template-columns: 22px repeat(3, minmax(0, 1fr)); row-gap: 8px; border: 1px solid var(--line); margin-top: 8px; border-radius: var(--radius-sm); }
   .offer .offer-who { grid-column: 2 / -1; }

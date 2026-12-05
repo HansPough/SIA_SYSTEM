@@ -406,6 +406,8 @@ CREATE TABLE purchase_approval_items (
     item_id               INTEGER NOT NULL REFERENCES items(id),
     qty                   INTEGER NOT NULL CHECK (qty > 0),
     unit_price            NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0),
+    quotation_id          INTEGER REFERENCES quotations(id),
+    lead_time_days        INTEGER CHECK (lead_time_days IS NULL OR lead_time_days >= 0),
     UNIQUE (approval_id, replenishment_item_id)
 );
 

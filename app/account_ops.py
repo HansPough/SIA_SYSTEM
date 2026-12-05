@@ -29,6 +29,10 @@ def change_password(user_id, current, new, confirm):
         raise InventoryError("The new passwords do not match.")
     if check_password_hash(row["password_hash"], new):
         raise InventoryError("The new password is the same as the current one.")
-    inv.backend().execute("UPDATE users SET password_hash = :p WHERE id = :i",
-                          p=generate_password_hash(new), i=user_id)
+    updated = inv.backend().one(
+        "UPDATE users SET password_hash = :p WHERE id = :i AND is_active "
+        "AND password_hash = :old RETURNING id",
+        p=generate_password_hash(new), i=user_id, old=row["password_hash"])
+    if updated is None:
+        raise InventoryError("Your password changed while this request was being processed. Try again.")
     inv.write_audit(user_id, "password_change", "users", user_id)       # the password itself is never logged

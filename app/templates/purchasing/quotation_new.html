@@ -13,6 +13,7 @@
 <p class="muted">Loaded this supplier's last reply on {{ data.loaded_from_rfq }}; saving records it under {{ data.rfq.rfq_no }}.</p>
 {% endif %}
 <form method="post" class="card">
+<input type="hidden" name="rfq_id" value="{{ data.rfq.id }}">
 <div class="grid">
   {{ m.field('RFQ no.', 'rfq_no', 'text', value=data.rfq.rfq_no, readonly=True) }}
   <div class="field span-1"><label for="supplier_id">Supplier<span class="req">*</span></label>
@@ -48,11 +49,11 @@
   <input type="hidden" name="ref_item_id[]" value="{{ l.ref_item_id }}"></td>
 <td class="num">{{ l.qty_requested }}</td>
 <td><input type="number" min="0" name="qty_offered[]" value="{{ qty_vals[i] if qty_vals|length > i else (ex.qty_offered if ex else (0 if data.existing else l.qty_requested)) }}">
-  <label class="not-offered"><input type="checkbox" data-not-offered>Not offered</label></td>
+  <label class="not-offered"><input type="checkbox" name="not_offered[]" value="{{ l.ref_item_id }}" data-not-offered>Not offered</label></td>
 {% set from_agreed = (not ex) and agreed and price_vals|length <= i %}
 <td><input type="number" min="0.01" step="0.01" name="unit_price[]" value="{{ price_vals[i] if price_vals|length > i else (ex.unit_price if ex else agreed) }}"
   {% if from_agreed %}data-from-agreed="1"{% endif %}>
-  {% if from_agreed %}<span class="badge s-warn agreed-flag">agreed price</span>{% endif %}</td>
+  <span class="badge s-warn agreed-flag" {% if not from_agreed %}style="display:none"{% endif %}>agreed price</span></td>
 <td><input type="number" min="0" name="lead_time_days[]" value="{{ lead_vals[i] if lead_vals|length > i else (ex.lead_time_days if ex and ex.lead_time_days is not none else '') }}"></td></tr>
 {% endfor %}
 </tbody>
@@ -61,6 +62,9 @@
 <div class="actions">
   <span class="spacer"></span>
   <button type="submit" name="action" value="save_quotation" class="btn primary">Save quotation</button>
+  <button type="submit" name="action" value="decline" class="btn danger"
+          formnovalidate
+          onclick="return confirm('Record that this supplier declined to quote?')">Supplier declined</button>
   <a class="btn ghost" href="{{ url_for('purchasing.rfq_detail', ref_id=data.ref.id, rfq_id=data.rfq.id) }}">Back</a>
 </div>
 </form>

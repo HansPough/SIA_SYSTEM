@@ -119,6 +119,8 @@ def _header(doc, company, st):
     right = [Paragraph(_t(doc["title"]), st["right_b"]),
              Paragraph(_t(doc["doc_no"]), ParagraphStyle("no", parent=st["right_b"], fontSize=12, leading=15)),
              Paragraph("Date: %s" % _t(doc["date"]), st["right"])]
+    if doc.get("status"):
+        right.append(Paragraph("Status: %s" % _t(doc["status"]), st["right"]))
     t = Table([[logo, left, right]], colWidths=[26 * mm, CONTENT_W - 26 * mm - 62 * mm, 62 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                            ("LINEBELOW", (0, 0), (-1, 0), 1.6, INK),

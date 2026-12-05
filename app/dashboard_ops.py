@@ -36,7 +36,10 @@ def summary(user):
         out["refs_to_choose"] = _count(
             "SELECT COUNT(*) AS n FROM replenishments r WHERE r.status = 'rfq_sent' "
             "AND EXISTS (SELECT 1 FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
-            "            JOIN rfqs f ON f.id = q.rfq_id WHERE f.ref_id = r.id AND qi.superseded_at IS NULL) "
+            "            JOIN rfqs f ON f.id = q.rfq_id JOIN suppliers s ON s.id = q.supplier_id "
+            "            WHERE f.ref_id = r.id AND s.is_active AND qi.qty_offered > 0 "
+            "            AND qi.unit_price > 0 AND qi.superseded_at IS NULL "
+            "            AND (q.valid_until IS NULL OR q.valid_until >= CURRENT_DATE)) "
             "AND NOT EXISTS (SELECT 1 FROM rfq_suppliers rs WHERE rs.replied_at IS NULL "
             "                AND rs.rfq_id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id))")
         # Everything waiting for the owner's say: REFs to approve, and supplier choices to decide.

@@ -20,7 +20,7 @@
 <tr><td class="nowrap">{{ r.po_no }}</td><td class="nowrap">{{ (r.po_date|string)[:10] }}</td><td>{{ r.supplier_name }}</td>
 <td class="nowrap">{{ r.ref_no }}</td><td class="num">{{ r.total_amount|money }}</td>
 <td>{{ m.status(r.status|po_status) }}</td>
-<td>{% if r.status == 'draft' and current_role == 'warehouse_manager' %}<a class="btn small primary" href="{{ url_for('purchasing.po_detail', po_id=r.id) }}">Send</a>
+<td>{% if r.status == 'draft' and current_role == 'owner' %}<a class="btn small primary" href="{{ url_for('purchasing.po_detail', po_id=r.id) }}">Send</a>
 {% else %}<a class="btn small" href="{{ url_for('purchasing.po_detail', po_id=r.id) }}">Open</a>{% endif %}</td></tr>
 {% else %}
 <tr><td colspan="7" class="muted">No purchase orders yet. One is created when the owner approves a supplier and price.</td></tr>

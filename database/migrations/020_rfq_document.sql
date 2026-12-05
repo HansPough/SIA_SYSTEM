@@ -34,12 +34,24 @@ JOIN replenishment_items ri ON ri.id = qi.replenishment_item_id
 WHERE ri.qty_requested > 0
 ON CONFLICT DO NOTHING;
 
--- ...and every item of the REF for an RFQ nobody has quoted yet.
+-- For a single-round REF, every RFQ asked about the whole REF even if a partial
+-- quotation already created some rows above.
 INSERT INTO rfq_items (rfq_id, replenishment_item_id, item_id, qty_requested)
 SELECT rq.id, ri.id, ri.item_id, ri.qty_requested
 FROM rfqs rq
 JOIN replenishment_items ri ON ri.ref_id = rq.ref_id
-WHERE NOT EXISTS (SELECT 1 FROM rfq_items x WHERE x.rfq_id = rq.id)
+WHERE (SELECT COUNT(*) FROM rfqs rounds WHERE rounds.ref_id = rq.ref_id) = 1
+  AND ri.qty_requested > 0
+ON CONFLICT DO NOTHING;
+
+-- Multi-round history is ambiguous: only reconstruct a full REF when that RFQ
+-- has no surviving quote-derived rows, as before.
+INSERT INTO rfq_items (rfq_id, replenishment_item_id, item_id, qty_requested)
+SELECT rq.id, ri.id, ri.item_id, ri.qty_requested
+FROM rfqs rq
+JOIN replenishment_items ri ON ri.ref_id = rq.ref_id
+WHERE (SELECT COUNT(*) FROM rfqs rounds WHERE rounds.ref_id = rq.ref_id) > 1
+  AND NOT EXISTS (SELECT 1 FROM rfq_items x WHERE x.rfq_id = rq.id)
   AND ri.qty_requested > 0
 ON CONFLICT DO NOTHING;
 

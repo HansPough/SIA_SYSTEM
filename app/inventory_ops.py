@@ -380,9 +380,13 @@ def create_adjustment(user_id, location_id, reason, ar_no, remarks, triples, aut
         raise InventoryError("Select a reason.")
     source_ar = None
     if (ar_no or "").strip():
-        ar = _b().one("SELECT id FROM acknowledgment_receipts WHERE ar_no = :a", a=ar_no.strip())
+        ar = _b().one(
+            "SELECT ar.id, t.to_location_id FROM acknowledgment_receipts ar "
+            "JOIN transfer_slips t ON t.id = ar.ts_id WHERE ar.ar_no = :a", a=ar_no.strip())
         if ar is None:
             raise InventoryError("AR %s was not found." % ar_no.strip())
+        if ar["to_location_id"] != location_id:
+            raise InventoryError("AR %s is not for this location." % ar_no.strip())
         source_ar = ar["id"]
 
     lines = {}
@@ -432,7 +436,7 @@ def create_adjustment(user_id, location_id, reason, ar_no, remarks, triples, aut
                     new={"adj_no": adj_no, "location": loc["code"], "reason": reason_code, "status": status,
                          "items": {i: [s, a] for i, s, a, _ in rows}})
     if auto_approve and source_ar:
-        _resolve_ar_variances(user_id, source_ar, adj_no)
+        _resolve_ar_variances(user_id, source_ar, adj_no, [i for i, _system, _actual, _note in rows])
     return head["id"], adj_no
 
 
@@ -496,6 +500,7 @@ def can_cancel_adjustment(user, adj):
 
 def cancel_adjustment(user, adj_id):
     """Delete a pending adjustment before a manager reviews it. Returns the adjustment number."""
+    _b().one(inv._lock("SELECT id FROM stock_adjustments WHERE id = :i"), i=adj_id)
     adj = get_adjustment(adj_id, None)
     if adj is None:
         raise InventoryError("Adjustment not found.")
@@ -503,29 +508,37 @@ def cancel_adjustment(user, adj_id):
     if not ok:
         raise InventoryError(why)
     _b().execute("DELETE FROM stock_adjustment_items WHERE adjustment_id = :a", a=adj_id)
-    _b().execute("DELETE FROM stock_adjustments WHERE id = :a", a=adj_id)
+    deleted = _b().one("DELETE FROM stock_adjustments WHERE id = :a AND status = 'pending' RETURNING id",
+                       a=adj_id)
+    if deleted is None:
+        raise InventoryError("This adjustment was already reviewed.")
     inv.write_audit(user["id"], "cancel", "stock_adjustments", adj_id,
                     old={"adj_no": adj["adj_no"], "status": "pending"})
     return adj["adj_no"]
 
 
-def _resolve_ar_variances(user_id, ar_id, adj_no):
-    """An approved adjustment that names an AR settles that AR's open variance lines."""
+def _resolve_ar_variances(user_id, ar_id, adj_no, item_ids):
+    """An approved adjustment settles only its covered items' open AR variance lines."""
+    covered_items = set(item_ids)
+    if not covered_items:
+        return 0
     rows = _b().all(
-        "SELECT ari.id, ar.ar_no FROM acknowledgment_receipt_items ari "
+        "SELECT ari.id, ari.item_id, ar.ar_no FROM acknowledgment_receipt_items ari "
         "JOIN acknowledgment_receipts ar ON ar.id = ari.ar_id "
         "WHERE ari.ar_id = :a AND ari.qty_received < ari.qty_expected "
         "AND ari.variance_resolved_at IS NULL", a=ar_id)
-    for row in rows:
+    selected = [row for row in rows if row["item_id"] in covered_items]
+    for row in selected:
         _b().execute("UPDATE acknowledgment_receipt_items SET variance_resolved_at = CURRENT_TIMESTAMP "
                      "WHERE id = :i", i=row["id"])
         inv.write_audit(user_id, "resolve", "acknowledgment_receipt_items", row["id"],
                         old={"variance_resolved_at": None},
                         new={"variance_resolved_at": "adjustment", "adj_no": adj_no, "ar_no": row["ar_no"]})
-    return len(rows)
+    return len(selected)
 
 
 def review_adjustment(user, adj_id, decision, remarks):
+    _b().one(inv._lock("SELECT id FROM stock_adjustments WHERE id = :i"), i=adj_id)
     adj = get_adjustment(adj_id, None)
     if adj is None:
         raise InventoryError("Adjustment not found.")
@@ -535,9 +548,17 @@ def review_adjustment(user, adj_id, decision, remarks):
     decision = (decision or "").strip().lower()
     if decision not in ("approve", "reject"):
         raise InventoryError("Select approve or reject.")
-    if not (remarks or "").strip() and user["role"] != "owner":      # the owner's decision needs no explanation
+    remarks = (remarks or "").strip()
+    if not remarks and user["role"] != "owner":      # the owner's decision needs no explanation
         raise InventoryError("Remarks are required.")
     if decision == "approve":
+        if adj.get("source_ar_id"):
+            ar = _b().one(
+                "SELECT t.to_location_id FROM acknowledgment_receipts ar "
+                "JOIN transfer_slips t ON t.id = ar.ts_id WHERE ar.id = :a",
+                a=adj["source_ar_id"])
+            if ar is None or ar["to_location_id"] != adj["location_id"]:
+                raise InventoryError("The AR is not for this adjustment's location.")
         for ln in adj["lines"]:
             try:
                 inv.change_stock(ln["item_id"], adj["location_id"], ln["qty_diff"], "adjustment",
@@ -548,13 +569,17 @@ def review_adjustment(user, adj_id, decision, remarks):
     if decision == "approve":
         refresh_alerts(adj["location_id"], [ln["item_id"] for ln in adj["lines"]])
     status = "approved" if decision == "approve" else "rejected"
-    _b().execute(
+    updated = _b().one(
         "UPDATE stock_adjustments SET status = :s, reviewed_by = :u, review_remarks = :r, reviewed_at = CURRENT_TIMESTAMP "
-        "WHERE id = :i", s=status, u=user["id"], r=remarks.strip(), i=adj_id)
+        "WHERE id = :i AND status = 'pending' RETURNING id",
+        s=status, u=user["id"], r=remarks, i=adj_id)
+    if updated is None:
+        raise InventoryError("This adjustment was already reviewed.")
     inv.write_audit(user["id"], decision, "stock_adjustments", adj_id,
-                    old={"status": "pending"}, new={"status": status, "remarks": remarks.strip()})
+                    old={"status": "pending"}, new={"status": status, "remarks": remarks})
     if decision == "approve" and adj.get("source_ar_id"):
-        _resolve_ar_variances(user["id"], adj["source_ar_id"], adj["adj_no"])
+        _resolve_ar_variances(user["id"], adj["source_ar_id"], adj["adj_no"],
+                              [ln["item_id"] for ln in adj["lines"]])
     return adj["adj_no"], status
 
 
@@ -741,14 +766,19 @@ def can_withdraw_void(user, issue):
 
 def withdraw_void(user, issue_id):
     """The requester takes the void back before it is reviewed. The sale stays posted."""
+    _b().one(inv._lock("SELECT id FROM stock_issues WHERE id = :i"), i=issue_id)
     issue = get_issue(issue_id, None)
     if issue is None:
         raise InventoryError("Entry not found.")
     ok, why = can_withdraw_void(user, issue)
     if not ok:
         raise InventoryError(why)
-    _b().execute("UPDATE stock_issues SET status = 'posted', void_reason = NULL, void_requested_by = NULL, "
-                 "void_requested_at = NULL WHERE id = :i", i=issue_id)
+    updated = _b().one(
+        "UPDATE stock_issues SET status = 'posted', void_reason = NULL, void_requested_by = NULL, "
+        "void_requested_at = NULL WHERE id = :i AND status = 'void_requested' "
+        "AND void_requested_by = :u RETURNING id", i=issue_id, u=user["id"])
+    if updated is None:
+        raise InventoryError("This void request was already reviewed.")
     inv.write_audit(user["id"], "void_withdraw", "stock_issues", issue_id,
                     old={"status": "void_requested", "reason": issue["void_reason"]},
                     new={"status": "posted"})
@@ -757,6 +787,7 @@ def withdraw_void(user, issue_id):
 
 def review_void(user, issue_id, decision, remarks):
     """decision: 'confirm' puts the stock back and voids the entry; 'reject' returns it to posted. Returns (issue_no, result)."""
+    _b().one(inv._lock("SELECT id FROM stock_issues WHERE id = :i"), i=issue_id)
     issue = get_issue(issue_id, None)
     if issue is None:
         raise InventoryError("Entry not found.")
@@ -770,8 +801,12 @@ def review_void(user, issue_id, decision, remarks):
     if decision == "reject":
         if not remarks and user["role"] != "owner":
             raise InventoryError("Remarks are required when rejecting a void request.")
-        _b().execute("UPDATE stock_issues SET status = 'posted', void_reason = NULL, void_requested_by = NULL, "
-                     "void_requested_at = NULL WHERE id = :i", i=issue_id)
+        updated = _b().one(
+            "UPDATE stock_issues SET status = 'posted', void_reason = NULL, void_requested_by = NULL, "
+            "void_requested_at = NULL WHERE id = :i AND status = 'void_requested' RETURNING id",
+            i=issue_id)
+        if updated is None:
+            raise InventoryError("This void request was already reviewed.")
         inv.write_audit(user["id"], "void_reject", "stock_issues", issue_id, old={"status": "void_requested", "reason": issue["void_reason"]},
                         new={"status": "posted", "remarks": remarks})
         return issue["issue_no"], "rejected"
@@ -779,8 +814,11 @@ def review_void(user, issue_id, decision, remarks):
     for ln in lines:
         inv.change_stock(ln["item_id"], issue["location_id"], ln["qty"], "adjustment", ref_type="ISS", ref_id=issue_id,
                          ref_no=issue["issue_no"], remarks=("Voided: " + issue["void_reason"])[:200], user_id=user["id"])
-    _b().execute("UPDATE stock_issues SET status = 'voided', voided_by = :u, voided_at = CURRENT_TIMESTAMP WHERE id = :i",
-                 u=user["id"], i=issue_id)
+    updated = _b().one(
+        "UPDATE stock_issues SET status = 'voided', voided_by = :u, voided_at = CURRENT_TIMESTAMP "
+        "WHERE id = :i AND status = 'void_requested' RETURNING id", u=user["id"], i=issue_id)
+    if updated is None:
+        raise InventoryError("This void request was already reviewed.")
     inv.write_audit(user["id"], "void_confirm", "stock_issues", issue_id, old={"status": "void_requested"},
                     new={"status": "voided", "reason": issue["void_reason"], "remarks": remarks or None})
     refresh_alerts(issue["location_id"], [ln["item_id"] for ln in lines])
