@@ -16,7 +16,7 @@ WH, SHOP = 1, 2
 A, B = 1, 2
 SUP_A, SUP_B = 1, 2          # Sup A is a regular supplier with agreed prices
 
-
+
 
 def _read_template(name):
     with open(os.path.join(os.path.dirname(__file__), "..", "app", "templates", name), encoding="utf-8") as f:
@@ -304,10 +304,9 @@ class ReplenishmentFormTests(Base):
         page = self.c.get("/purchasing/ref/1").get_data(as_text=True)
         progress = page[page.index("<h2>Progress</h2>"):page.index("<h2>RFQs and quotations</h2>")]
         self.assertIn('<table class="data">', progress)
-        for heading in ("Item", "Requested", "Still open", "Ordered", "Received", "Dropped", "For RF"):
+        for heading in ("Item", "Requested", "Still open", "Ordered", "Received", "For RF"):
             self.assertIn(">%s<" % heading, progress)
         self.assertIn("TIR-0001", progress)
-        self.assertIn('name="reason"', progress)                    # Give up sits in the row
         self.assertNotIn('class="side-item"', page)
 
     def test_shortage_line_links_the_waiting_rf(self):
@@ -356,7 +355,7 @@ class RfqQuotationTests(Base):
         self.assertIn("Sup A", page)
         self.assertIn("Sup B", page)
         # a second round is allowed while items still have no supplier (see SplitOrderingTests); once
-        # nothing is left to ask about, it is refused
+        # nothing is left to ask about, it is refused (legacy dropped rows still count)
         self.be.execute("UPDATE replenishment_items SET qty_dropped = qty_requested, dropped_reason = 'no longer needed'")
         self.be.commit()
         r = self.send_rfq(ref_id)
@@ -526,7 +525,7 @@ class RfqQuotationTests(Base):
         self.assertIn(">Create PO</button>", page)
         self.assertIn(">Back</a>", page)
 
-    def test_the_ref_page_shows_each_next_step_once_and_renames_drop(self):
+    def test_the_ref_page_shows_each_next_step_once(self):
         self.make_ref()
         ref_id = self.ref_id()
         self.send_rfq(ref_id)
@@ -543,10 +542,6 @@ class RfqQuotationTests(Base):
         owner = self.page_as("owner", "/purchasing/ref/%d" % ref_id)
         self.assertEqual(owner.count(">Choose suppliers</a>"), 1)
         self.assertNotIn("Record quotation", owner)
-        self.assertIn('placeholder="Reason to drop..."', page)
-        self.assertIn(">Drop</button>", page)
-        self.assertNotIn("why give up", page)
-        self.assertNotIn(">Give up</button>", page)
 
 
 class RfqDocumentTests(Base):
@@ -1092,9 +1087,11 @@ class RfqRepliesTests(Base):
         self.assertNotIn(" &middot; ", self.replies_area(page))                  # no more text blob
 
     def test_dates_are_short_and_a_waiting_supplier_has_no_reply_date(self):
-        from datetime import date
+        from datetime import datetime, timezone
         page = self.ref_page(self.rfq_with_replies())
-        today = date.today()
+        # The test database stamps rows with CURRENT_TIMESTAMP, which is UTC (Postgres renders
+        # it in the session zone). Compare against the same clock so a Manila evening still matches.
+        today = datetime.now(timezone.utc).date()
         short = today.strftime("%b ") + str(today.day)
         area = self.replies_area(page)
         replied_row = page[page.index('<th scope="row"><span class="rr-name">Sup A'):]
@@ -1372,25 +1369,41 @@ class RfqDocumentLayoutTests(Base):
         self.send_rfq(ref_id)
         return ref_id, self.be.one("SELECT id FROM rfqs")["id"]
 
-    def test_the_details_box_holds_the_reply_date_and_nothing_the_supplier_does_not_need(self):
+    def test_the_rfq_records_and_prints_the_tax_terms(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        if self.be.one("SELECT status FROM replenishments WHERE id = :i", i=ref_id)["status"] == "pending_owner":
+            self.owner_approves_ref(ref_id)
+        self.login("whmgr")
+        self.c.post("/purchasing/ref/%d/rfq/new" % ref_id, data={
+            "supplier_ids[]": [str(SUP_A)],
+            "reply_deadline": (dt.date.today() + dt.timedelta(days=7)).isoformat(),
+            "vat_mode": "zero_rated", "ewt_rate": "2"})
+        row = self.be.one("SELECT vat_mode, ewt_rate FROM rfqs")
+        self.assertEqual((row["vat_mode"], row["ewt_rate"]), ("zero_rated", 2))
+        rfq_id = self.be.one("SELECT id FROM rfqs")["id"]
+        page = self.c.get("/documents/RFQ/%d" % rfq_id).get_data(as_text=True)
+        self.assertIn("0% (zero-rated)", page)
+        self.assertIn("VAT-exclusive", page)
+        self.assertIn("2%", page)
+
+    def test_the_rfq_shows_the_reply_date_and_nothing_the_supplier_does_not_need(self):
         _ref_id, rfq_id = self.setup_rfq()
         self.login("whmgr")
         page = self.c.get("/documents/RFQ/%d?supplier=%d" % (rfq_id, SUP_A)).get_data(as_text=True)
-        box = page[page.index('class="info doc-meta"'):]
-        box = box[:box.index("</dl>")]
-        self.assertIn("Reply by", box)
+        self.assertIn("Reply by", page)                                  # the date the supplier answers by
         for gone in ("REF no.", "Deliver to", "Created by"):
-            self.assertNotIn(gone, box)
+            self.assertNotIn(gone, page)
         self.assertNotIn("Please quote", page)                           # no covering paragraph
         self.assertNotIn('class="doc-status"', page)                     # no status on the RFQ
 
-    def test_without_a_reply_date_there_is_no_details_box_on_a_supplier_copy(self):
+    def test_without_a_reply_date_there_is_no_reply_line_on_a_supplier_copy(self):
         _ref_id, rfq_id = self.setup_rfq()
         self.be.execute("UPDATE rfqs SET reply_deadline = NULL")
         self.be.commit()
         self.login("whmgr")
         page = self.c.get("/documents/RFQ/%d?supplier=%d" % (rfq_id, SUP_A)).get_data(as_text=True)
-        self.assertNotIn('class="info doc-meta"', page)
+        self.assertNotIn("Reply by", page)
 
     def test_the_status_is_off_the_paper_but_shown_in_the_screen_toolbar_and_pdf(self):
         self.make_ref()
@@ -2255,52 +2268,6 @@ class SplitOrderingTests(Base):
         self.assertIn("did not offer this item", rejected.get_data(as_text=True))
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_orders")["n"], 1)
 
-    # ---- dropping what nobody can supply (from the REF page) ----
-    def test_drop_needs_a_reason_and_lets_the_ref_finish(self):
-        ref_id = self.two_item_ref()
-        self.quote(ref_id, SUP_A, lines=[(B, 10, "20.00", 5)])
-        self.choose(ref_id, **{str(A): "open", str(B): "q:%d" % self.qid(SUP_A)})
-        self.owner_decides()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id,
-                        data={"ref_item_id": str(ids[A]), "reason": ""}, follow_redirects=True)
-        self.assertIn("write why you are dropping it", r.get_data(as_text=True))
-        self.c.post("/purchasing/ref/%d/drop" % ref_id,
-                    data={"ref_item_id": str(ids[A]), "reason": "discontinued by maker"})
-        row = self.be.one("SELECT qty_dropped, dropped_reason FROM replenishment_items WHERE item_id = :i", i=A)
-        self.assertEqual((row["qty_dropped"], row["dropped_reason"]), (20, "discontinued by maker"))
-        self.assertEqual(self.ref_status(), "approved")                                   # nothing left open
-        # receiving only what was ordered closes the REF
-        self.be.execute("UPDATE replenishment_items SET qty_received = qty_requested WHERE item_id = :i", i=B)
-        self.be.commit()
-        from app import ref_coverage as cov
-        with self.app.app_context():
-            self.assertTrue(cov.all_received(ref_id))
-            self.assertEqual(cov.refresh_status(ref_id), "closed")
-
-    def test_drop_an_open_item_later_from_the_ref_page(self):
-        ref_id = self.two_item_ref()
-        self.quote(ref_id, SUP_A, lines=[(B, 10, "20.00", 5)])
-        self.choose(ref_id, **{str(A): "open", str(B): "q:%d" % self.qid(SUP_A)})
-        self.owner_decides()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": ""}, follow_redirects=True)
-        self.assertIn("write why you are dropping it", r.get_data(as_text=True))
-        self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": "customer cancelled"})
-        self.assertEqual(self.ref_status(), "approved")
-        self.assertEqual(self.be.one("SELECT qty_dropped FROM replenishment_items WHERE item_id = :i", i=A)["qty_dropped"], 20)
-
-    def test_cannot_drop_everything_with_no_order(self):
-        ref_id = self.two_item_ref()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        for item in (A,):
-            self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[item]), "reason": "not needed any more"})
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[B]), "reason": "not needed any more"}, follow_redirects=True)
-        self.assertIn("Cancel the REF instead", r.get_data(as_text=True))
-
     # ---- owner decides each supplier ----
     def test_owner_can_approve_one_supplier_and_reject_the_other(self):
         ref_id = self.two_item_ref()
@@ -2388,7 +2355,6 @@ class SplitOrderingTests(Base):
         # nothing assigned at all
         self.assertIn("at least one item", attempt(**{str(A): "open", str(B): "open"}))
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_approvals")["n"], 0)
-        self.assertEqual(self.be.one("SELECT SUM(qty_dropped) AS n FROM replenishment_items")["n"], 0)
 
     def test_nothing_is_saved_when_one_line_is_invalid(self):
         ref_id = self.two_item_ref()
@@ -2438,7 +2404,7 @@ class SplitOrderingTests(Base):
         with self.app.app_context():
             self.assertEqual({l["item_id"]: l["open"] for l in cov.coverage(ref_id)}, {A: 20, B: 0})
 
-    def test_the_choose_suppliers_page_is_the_owners_and_dropping_stays_the_managers(self):
+    def test_the_choose_suppliers_page_is_the_owners(self):
         ref_id = self.two_item_ref()
         for who in ("whmgr", "shopmgr", "whstaff"):
             self.login(who)
@@ -2446,9 +2412,6 @@ class SplitOrderingTests(Base):
             self.assertEqual(self.c.post("/purchasing/ref/%d/compare" % ref_id, data={}).status_code, 403, who)
         self.login("owner")
         self.assertEqual(self.c.get("/purchasing/ref/%d/compare" % ref_id).status_code, 200)
-        for who in ("owner", "shopmgr", "whstaff"):
-            self.login(who)
-            self.assertEqual(self.c.post("/purchasing/ref/%d/drop" % ref_id, data={}).status_code, 403, who)
 
 
 class MoreSuppliersTests(Base):
@@ -2576,97 +2539,6 @@ class MoreSuppliersTests(Base):
         self.assertIn("No supplier has quoted this item yet", page)
         self.assertIn("/rfq/new", page)
         self.assertIn("Keep open", page)
-        self.assertNotIn("Give up on this item", page)          # giving up is not offered while choosing suppliers
-        self.assertNotIn('value="drop"', page)
-
-    # ---- giving up is not dismissing (it happens on the REF page) ----
-    def test_dropping_needs_a_real_reason(self):
-        ref_id = self.two_item_ref()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        for bad in ("drop", "x", "no", "abc"):
-            r = self.c.post("/purchasing/ref/%d/drop" % ref_id,
-                            data={"ref_item_id": str(ids[A]), "reason": bad}, follow_redirects=True)
-            self.assertIn("write a real reason", r.get_data(as_text=True), bad)
-        self.assertEqual(self.be.one("SELECT COALESCE(SUM(qty_dropped), 0) AS n FROM replenishment_items")["n"], 0)
-        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_approvals")["n"], 0)
-
-    def test_dropping_an_item_still_below_rop_raises_the_alert_again(self):
-        ref_id = self.two_item_ref()
-        self.reset_alerts({A: (3, 5), B: (50, 5)})                             # A is below its ROP, B is fine
-        ids = self.line_ids(ref_id)
-        self.assertNotIn(A, self.active_alert_items())
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id,
-                        data={"ref_item_id": str(ids[A]), "reason": "supplier stopped selling it"},
-                        follow_redirects=True)
-        self.assertIn(A, self.active_alert_items())                            # not forgotten: flagged again
-        self.assertIn("still below its reorder point", r.get_data(as_text=True))
-
-    def test_dropping_an_item_that_is_fine_raises_no_alert(self):
-        ref_id = self.two_item_ref()
-        self.reset_alerts({A: (50, 5), B: (50, 5)})                            # both are well stocked
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        self.c.post("/purchasing/ref/%d/drop" % ref_id,
-                    data={"ref_item_id": str(ids[A]), "reason": "customer cancelled order"})
-        row = self.be.one("SELECT qty_dropped FROM replenishment_items WHERE id = :i", i=ids[A])
-        self.assertEqual(row["qty_dropped"], 20)
-        self.assertNotIn(A, self.active_alert_items())
-
-    def test_dropping_from_the_ref_page_also_flags_the_item(self):
-        ref_id = self.two_item_ref()
-        self.reset_alerts({A: (3, 5), B: (50, 5)})
-        self.quote(ref_id, SUP_A, lines=[(B, 10, "20.00", 5)])
-        self.choose(ref_id, **{str(A): "open", str(B): "q:%d" % self.qid(SUP_A)})
-        self.approve()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": "drop"}, follow_redirects=True)
-        self.assertIn("write a real reason", r.get_data(as_text=True))
-        r = self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": "maker discontinued it"}, follow_redirects=True)
-        self.assertIn(A, self.active_alert_items())
-        self.assertIn("shows again in the warehouse alerts", r.get_data(as_text=True))
-
-
-    # ---- restore a given-up item ----
-    def test_a_dropped_item_can_be_restored_and_needs_a_supplier_again(self):
-        ref_id = self.two_item_ref()
-        self.quote(ref_id, SUP_A, lines=[(B, 10, "20.00", 5)])
-        self.choose(ref_id, **{str(A): "open", str(B): "q:%d" % self.qid(SUP_A)})
-        self.approve()
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": "supplier has no stock"})
-        self.assertEqual(self.be.one("SELECT status FROM replenishments")["status"], "approved")       # nothing open
-        page = self.c.get("/purchasing/ref/%d" % ref_id).get_data(as_text=True)
-        self.assertIn("Restore", page)
-        r = self.c.post("/purchasing/ref/%d/restore" % ref_id, data={"ref_item_id": str(ids[A])}, follow_redirects=True)
-        self.assertIn("needs a supplier again", r.get_data(as_text=True))
-        row = self.be.one("SELECT qty_dropped, dropped_reason FROM replenishment_items WHERE item_id = :i", i=A)
-        self.assertEqual((row["qty_dropped"], row["dropped_reason"]), (0, None))
-        self.assertEqual(self.be.one("SELECT status FROM replenishments")["status"], "rfq_sent")       # open again
-        page = self.c.get("/purchasing/ref/%d" % ref_id).get_data(as_text=True)
-        self.assertIn("Choose suppliers", self.page_as("owner", "/purchasing/ref/%d" % ref_id))
-        self.assertIn("Ask more suppliers", page)
-
-    def test_restore_rules(self):
-        ref_id = self.two_item_ref()
-        self.quote(ref_id, SUP_A, lines=[(B, 10, "20.00", 5)])
-        ids = self.line_ids(ref_id)
-        self.login("whmgr")
-        r = self.c.post("/purchasing/ref/%d/restore" % ref_id, data={"ref_item_id": str(ids[A])}, follow_redirects=True)
-        self.assertIn("was not dropped", r.get_data(as_text=True))                                    # nothing to restore
-        self.c.post("/purchasing/ref/%d/drop" % ref_id, data={"ref_item_id": str(ids[A]), "reason": "customer cancelled"})
-        # a closed REF cannot be reopened this way
-        self.be.execute("UPDATE replenishments SET status = 'closed'")
-        self.be.commit()
-        r = self.c.post("/purchasing/ref/%d/restore" % ref_id, data={"ref_item_id": str(ids[A])}, follow_redirects=True)
-        self.assertIn("Create a new REF for it", r.get_data(as_text=True))
-        self.assertEqual(self.be.one("SELECT qty_dropped FROM replenishment_items WHERE item_id = :i", i=A)["qty_dropped"], 20)
-        for who in ("owner", "shopmgr", "whstaff"):
-            self.login(who)
-            self.assertEqual(self.c.post("/purchasing/ref/%d/restore" % ref_id, data={"ref_item_id": str(ids[A])}).status_code, 403, who)
 
     def test_a_rejected_approval_no_longer_leaves_an_item_given_up_by_accident(self):
         """Choosing suppliers keeps unsupplied items OPEN (not given up), so a rejection loses nothing."""

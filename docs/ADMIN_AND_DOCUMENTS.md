@@ -61,13 +61,32 @@ Rules enforced in `admin_ops.py`:
 
 Every detail screen now has a **Print / Sign** button. The page:
 
-- has a clean A4 print layout with the 3T Tier Supply logo, document number,
-  parties, items, totals, notes and signature boxes;
+- prints the logo, document number, parties, item columns, totals and the
+  signature lines (the PDF is built from the same data, so they always agree);
+- shows each item on one row — Code, Item, Qty and, where the document carries
+  prices, Unit price and Amount; transfers also show Requested, Dispatched,
+  Received and the difference. There is **no per-line Remarks column**: a line's
+  reason (why it was sent short, why it was rejected) prints as a small second
+  line under the item name;
 - uses the signer's **saved drawn signature** when one is on file, otherwise
   lets the role type a full name;
 - stores `doc_type`, `doc_id`, `slot`, `signer_user_id`, `signer_name`,
   `signature_data`, `remarks` and `signed_at` in `document_signatures`;
 - prints the drawn signature (or the typed name) and timestamp under the line.
+
+### RFQ tax terms
+
+The RFQ asks suppliers for **VAT-exclusive prices** and states how the buyer
+will treat them. Two fields on **New RFQ** (migration `024_rfq_tax.sql`):
+
+| Field | Values |
+|---|---|
+| VAT | `VAT 12%`, `VAT zero-rated (0%)` (PEZA / ecozone), `VAT-exempt`, `Export (0%)` |
+| EWT withheld by buyer | `None`, `1%`, `2%` |
+
+The RFQ document shows these in one compact row; once a supplier's quote exists
+it also prints Subtotal, VAT and Total, with the EWT amount withheld underneath.
+The defaults are `VAT 12%` and no EWT.
 
 ## Ordering from several suppliers
 
@@ -86,8 +105,7 @@ closes when all that was wanted has been received.
 If a supplier does not have an item: **Keep open**, then **Ask more suppliers (new RFQ)** on the REF (a new round
 covering only the open items, with any suppliers), or order it at a regular supplier's agreed price — agreed prices
 work even when no RFQ was ever sent. Suppliers and their agreed prices are managed by the owner and the warehouse
-manager (**Suppliers**). **Drop** is only on the REF page and only for an item you will not order at all: it
-needs a real reason, and the item is flagged again in the restock alerts if it is still below its ROP.
+manager (**Suppliers**). A line that still has no supplier keeps the REF open; it is not written off.
 
 ## How signing works (migration `010_signature_integrity.sql`)
 

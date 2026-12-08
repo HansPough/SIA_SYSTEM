@@ -1,5 +1,5 @@
 """Guards for the plain-forms clean-up: optional notes and remarks boxes stay out of the creation forms,
-and buttons stay text-only. Rules that need a reason (reject, void, cancel, dismiss, drop, a short line)
+and buttons stay text-only. Rules that need a reason (reject, void, cancel, dismiss, a short line)
 are not in this list on purpose."""
 import os
 import re

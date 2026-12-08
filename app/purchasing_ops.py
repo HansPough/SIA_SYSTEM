@@ -291,8 +291,7 @@ def get_ref(ref_id, user):
     by_line = {c["ref_item_id"]: c for c in cov.coverage(ref_id)}
     for ln in head["lines"]:
         c = by_line.get(ln["ref_item_id"], {})
-        ln.update(qty_dropped=c.get("qty_dropped", 0), dropped_reason=c.get("dropped_reason"),
-                  on_po=c.get("on_po", 0), pending=c.get("pending", 0), open=c.get("open", 0),
+        ln.update(on_po=c.get("on_po", 0), pending=c.get("pending", 0), open=c.get("open", 0),
                   po_nos=c.get("po_nos", []))
     head["has_open"] = any(ln["open"] > 0 for ln in head["lines"])
     head["rfq_rows"] = _b().all(
@@ -555,7 +554,7 @@ def can_cancel(user, ref):
         return False, "This form is %s, so it can no longer be cancelled." % ref["status"].replace("_", " ")
     if _b().one("SELECT COUNT(*) AS n FROM purchase_orders WHERE ref_id = :r AND status <> 'cancelled'",
                 r=ref["id"])["n"]:
-        return False, "This form already has purchase orders. Cancel them first, or drop the items you no longer need."
+        return False, "This form already has purchase orders. Cancel them first."
     return True, ""
 
 
@@ -587,7 +586,7 @@ def rfq_form_data(ref_id, user):
     ref = _ref_for_write(user, ref_id)
     existing = _b().one("SELECT id, rfq_no FROM rfqs WHERE ref_id = :r ORDER BY id DESC LIMIT 1", r=ref_id)
     open_items = [{"item_id": c["item_id"], "item_name": c["item_name"], "qty_requested": c["open"],
-                   "ordered": c["on_po"], "dropped": c["qty_dropped"]}
+                   "ordered": c["on_po"]}
                   for c in cov.coverage(ref_id) if c["open"] > 0]
     asked = {}
     for row in _b().all("SELECT rs.supplier_id, rq.rfq_no FROM rfq_suppliers rs JOIN rfqs rq ON rq.id = rs.rfq_id "
@@ -599,14 +598,18 @@ def rfq_form_data(ref_id, user):
             "ref_items": open_items}
 
 
-def create_rfq(user, ref_id, supplier_ids, deadline, terms):
+VAT_MODES = ("standard", "zero_rated", "exempt", "export")
+EWT_RATES = (0, 1, 2)
+
+
+def create_rfq(user, ref_id, supplier_ids, deadline, terms, vat_mode="standard", ewt_rate=0):
     ref = _ref_for_write(user, ref_id)
     if _b().one("SELECT id FROM rfqs WHERE ref_id = :r LIMIT 1", r=ref_id):
         # A later round: ask more suppliers about the items that still have no supplier.
         if ref["status"] not in ("submitted", "rfq_sent"):
             raise InventoryError("This REF is %s, so another RFQ cannot be sent now." % ref["status"].replace("_", " "))
         if not cov.open_lines(ref_id):
-            raise InventoryError("Every item is already ordered, waiting for approval, or dropped. "
+            raise InventoryError("Every item is already ordered or waiting for approval. "
                                  "There is nothing left to ask suppliers about.")
     elif ref["status"] == "pending_owner":
         raise InventoryError("The owner has not approved this REF yet. You can send the RFQ once they do.")
@@ -632,11 +635,20 @@ def create_rfq(user, ref_id, supplier_ids, deadline, terms):
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")
+    vat = (vat_mode or "standard").strip()
+    if vat not in VAT_MODES:
+        raise InventoryError("Choose a valid VAT treatment.")
+    try:
+        ewt = int(ewt_rate or 0)
+    except (TypeError, ValueError):
+        raise InventoryError("Choose a valid EWT rate.")
+    if ewt not in EWT_RATES:
+        raise InventoryError("Choose a valid EWT rate.")
     rfq_no = inv.next_doc_no("RFQ")
     row = _b().one(
-        "INSERT INTO rfqs (rfq_no, ref_id, reply_deadline, terms, status, created_by, sent_at) "
-        "VALUES (:no, :ref, :d, :t, 'sent', :u, CURRENT_TIMESTAMP) RETURNING id",
-        no=rfq_no, ref=ref_id, d=d.isoformat() if d else None, t=terms or None, u=user["id"])
+        "INSERT INTO rfqs (rfq_no, ref_id, reply_deadline, terms, vat_mode, ewt_rate, status, created_by, sent_at) "
+        "VALUES (:no, :ref, :d, :t, :v, :e, 'sent', :u, CURRENT_TIMESTAMP) RETURNING id",
+        no=rfq_no, ref=ref_id, d=d.isoformat() if d else None, t=terms or None, v=vat, e=ewt, u=user["id"])
     rfq_id = row["id"]
     for sid in ids:
         _b().execute("INSERT INTO rfq_suppliers (rfq_id, supplier_id, sent_at) "
@@ -898,7 +910,7 @@ def quotation_form_data(ref_id, user, supplier_id=None):
                     continue
                 qi["unit_price"] = _price_text(qi["unit_price"])
                 existing_items[qi["replenishment_item_id"]] = qi
-    # Show only what still needs a supplier (an item already ordered or dropped needs no new quotation),
+    # Show only what still needs a supplier (an item already ordered needs no new quotation),
     # but keep any line this supplier's saved quotation already contains.
     still_open = {c["ref_item_id"]: c["open"] for c in cov.coverage(ref_id)}
     items = [dict(it, qty_requested=still_open.get(it["ref_item_id"], 0) or it["qty_requested"])
@@ -1341,7 +1353,7 @@ def submit_choices(user, ref_id, choices):
     lines = _line_options(ref_id, [dict(c) for c in cov.coverage(ref_id) if c["open"] > 0],
                           supplier_labels(ref_id) if _masked(user) else None)
     if not lines:
-        raise InventoryError("Every item on this REF is already ordered or dropped.")
+        raise InventoryError("Every item on this REF is already ordered.")
     groups = {}
     for ln in lines:
         name = ln["item_name"]
@@ -1419,96 +1431,6 @@ def choose_suppliers(user, ref_id, choices):
                                                   _suggested_expected([dict(row)]), None)
         made.append((row["name"], po_no, po_id))
     return ref_no, made
-
-
-def _check_drop_reason(name, reason):
-    reason = (reason or "").strip()
-    if not reason:
-        raise InventoryError("%s: write why you are dropping it." % name)
-    if len(reason) < 5 or reason.lower() in ("drop", "dropped", "n/a", "na", "none", "no", "x"):
-        raise InventoryError("%s: write a real reason (at least 5 characters), so the owner knows why it was given up." % name)
-    if len(reason) > 200:
-        raise InventoryError("%s: the reason can be at most 200 characters." % name)
-    return reason
-
-
-def _drop(user, ref, ln, reason):
-    """Give up on the quantity of this line that still has no supplier.
-
-    Dropping must never work like dismissing the need: if the item is still at or below its reorder
-    point, a fresh restock alert is raised, and a shop RF that is still waiting for it is reported.
-    Returns a list of notes for the user.
-    """
-    _b().execute("UPDATE replenishment_items SET qty_dropped = qty_dropped + :q, dropped_reason = :r WHERE id = :i",
-                 q=ln["open"], r=reason, i=ln["ref_item_id"])
-    inv.write_audit(user["id"], "drop", "replenishment_items", ln["ref_item_id"],
-                    new={"ref_no": ref["ref_no"], "item": ln["item_name"], "qty": ln["open"], "reason": reason})
-    notes = []
-    inv_ops.refresh_alerts(ref["warehouse_id"], [ln["item_id"]])
-    if any(r["item_id"] == ln["item_id"] for r in inv.items_below_rop(ref["warehouse_id"])):
-        notes.append("%s is still below its reorder point, so it shows again in the warehouse alerts." % ln["item_name"])
-    rf = _b().one("SELECT r.rf_no FROM replenishment_items ri JOIN requisitions r ON r.id = ri.rf_id "
-                  "WHERE ri.id = :i", i=ln["ref_item_id"])
-    if rf:
-        notes.append("%s is still waiting for %s. It will not be fulfilled unless you order it in another REF."
-                     % (rf["rf_no"], ln["item_name"]))
-    return notes
-
-
-def restore_dropped(user, ref_id, ref_item_id):
-    """Bring a given-up item back: it needs a supplier again. Not possible once the REF is closed."""
-    ref = _ref_for_write(user, ref_id)
-    if ref["status"] in ("draft", "closed", "cancelled"):
-        raise InventoryError("This REF is %s, so a dropped item cannot be restored. Create a new REF for it."
-                             % ref["status"])
-    try:
-        rid = int(str(ref_item_id).strip())
-    except (TypeError, ValueError):
-        raise InventoryError("Choose the item to restore.")
-    line = next((c for c in cov.coverage(ref_id) if c["ref_item_id"] == rid), None)
-    if line is None:
-        raise InventoryError("That item does not belong to this REF.")
-    if line["qty_dropped"] <= 0:
-        raise InventoryError("%s was not dropped." % line["item_name"])
-    _b().execute("UPDATE replenishment_items SET qty_dropped = 0, dropped_reason = NULL WHERE id = :i", i=rid)
-    inv.write_audit(user["id"], "restore", "replenishment_items", rid,
-                    old={"qty_dropped": line["qty_dropped"], "reason": line["dropped_reason"]},
-                    new={"ref_no": ref["ref_no"], "item": line["item_name"]})
-    cov.refresh_status(ref_id)
-    return ref["ref_no"], line["item_name"]
-
-
-def drop_open_lines(user, ref_id, drops):
-    """Warehouse manager gives up on items nobody can supply. drops: [(ref_item_id, reason)]."""
-    ref = _ref_for_write(user, ref_id)
-    if ref["status"] not in ("submitted", "rfq_sent"):
-        raise InventoryError("This REF is %s, so its items cannot be dropped now." % ref["status"].replace("_", " "))
-    if _b().one("SELECT id FROM purchase_approvals WHERE ref_id = :r AND decision = 'pending'", r=ref_id):
-        raise InventoryError("The owner is deciding this REF. Wait for the decision first.")
-    by_id = {c["ref_item_id"]: c for c in cov.coverage(ref_id)}
-    done = 0
-    notes = []
-    for rid, reason in drops:
-        try:
-            ln = by_id[int(str(rid).strip())]
-        except (KeyError, ValueError):
-            raise InventoryError("A line does not belong to this REF.")
-        if ln["open"] <= 0:
-            raise InventoryError("%s has nothing left to drop." % ln["item_name"])
-        reason = _check_drop_reason(ln["item_name"], reason)
-        notes += _drop(user, ref, ln, reason)
-        done += 1
-    if not done:
-        raise InventoryError("Choose an item to drop.")
-    has_po = _b().one("SELECT COUNT(*) AS n FROM purchase_orders WHERE ref_id = :r AND status <> 'cancelled'",
-                      r=ref_id)["n"]
-    left = _b().one("SELECT COALESCE(SUM(qty_requested - qty_dropped), 0) AS n FROM replenishment_items WHERE ref_id = :r",
-                    r=ref_id)["n"]
-    if not has_po and left <= 0:
-        raise InventoryError("Nothing would be left to order. Cancel the REF instead.")
-    cov.refresh_status(ref_id)
-    drop_open_lines.notes = notes
-    return ref["ref_no"], done
 
 
 # ---------------------------------------------------------------------
@@ -1654,7 +1576,6 @@ def get_approval(approval_id, user):
     appr["suggested_expected"] = _suggested_expected(appr["batch_pending"])
     coverage_lines = cov.coverage(appr["ref_id"])
     appr["open_lines"] = [c for c in coverage_lines if c["open"] > 0]
-    appr["dropped_lines"] = [c for c in coverage_lines if c["qty_dropped"] > 0]
     return appr
 
 

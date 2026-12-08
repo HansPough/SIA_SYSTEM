@@ -330,6 +330,10 @@ CREATE TABLE rfqs (
     ref_id         INTEGER NOT NULL REFERENCES replenishments(id),
     reply_deadline DATE,
     terms          TEXT,
+    -- How the buyer wants prices quoted (always VAT-exclusive) and what it withholds.
+    vat_mode       VARCHAR(20) NOT NULL DEFAULT 'standard'
+                   CHECK (vat_mode IN ('standard', 'zero_rated', 'exempt', 'export')),
+    ewt_rate       NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (ewt_rate >= 0 AND ewt_rate <= 10),
     status         VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'closed')),
     created_by     INTEGER NOT NULL REFERENCES users(id),
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -29,10 +29,13 @@
     nav.addEventListener("click", function (e) { if (e.target.closest("a") && compact.matches) { setDrawer(false); } });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && compact.matches) { setDrawer(false); } });
   }
-  // "Print" prints just its own document (a page can show two, for example a TS and its AR).
+  // "Print" opens the document's own PDF: the browser's print preview then shows the PDF sheet,
+  // without the browser's date/URL header and footer the printed web page would carry.
   document.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-print-doc]");
     if (!btn) { return; }
+    var pdf = btn.getAttribute("data-print-pdf");
+    if (pdf) { window.open(pdf, "_blank", "noopener"); return; }
     var doc = btn.closest(".doc");
     document.body.classList.add("print-one");
     if (doc) { doc.classList.add("print-target"); }

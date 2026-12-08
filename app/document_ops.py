@@ -43,7 +43,11 @@ def _text(value, length=None):
 
 
 def _date(value):
-    return _text(value, 10)
+    """A date, or a date and time when the record carries one (a transfer was released at 17:27)."""
+    text = _text(value)
+    if len(text) >= 16 and text[10] in (" ", "T"):
+        return text[:16].replace("T", " ")
+    return text[:10]
 
 
 def _status_label(doc_type, status):
@@ -202,6 +206,33 @@ def _location(location_id):
     return ("%s — %s" % (row["code"], row["name"])) if row else "–"
 
 
+# How the buyer wants prices quoted. Standard VAT is 12%; PEZA/ecozone sales and exports are
+# zero-rated, and some goods are VAT-exempt. EWT is what the buyer withholds and remits for the supplier.
+VAT_MODES = {
+    "standard": "12%",
+    "zero_rated": "0% (zero-rated)",
+    "exempt": "Exempt",
+    "export": "0% (export)",
+}
+VAT_RATES = {"standard": Decimal("12"), "zero_rated": Decimal("0"),
+             "exempt": Decimal("0"), "export": Decimal("0")}
+EWT_CHOICES = (Decimal("0"), Decimal("1"), Decimal("2"))
+
+
+def _tax_info(vat_mode, ewt_rate, subtotal):
+    """The RFQ's tax terms, plus the amounts when a supplier's prices are known."""
+    mode = vat_mode if vat_mode in VAT_MODES else "standard"
+    rate = VAT_RATES[mode]
+    ewt = Decimal(str(ewt_rate or 0))
+    out = {"vat_mode": mode, "vat_label": VAT_MODES[mode], "rate": rate, "ewt": ewt,
+           "subtotal": None, "vat": None, "total": None, "ewt_amount": None}
+    if subtotal is not None:
+        vat = (subtotal * rate / 100).quantize(Decimal("0.01"))
+        out.update(subtotal=str(subtotal), vat=str(vat), total=str(subtotal + vat),
+                   ewt_amount=str((subtotal * ewt / 100).quantize(Decimal("0.01"))))
+    return out
+
+
 # ---------------------------------------------------------------------
 # Loaders
 # ---------------------------------------------------------------------
@@ -252,7 +283,7 @@ def _load_rfq(doc_id, user, supplier_id=None):
     if supplier_id is not None and chosen is None:
         return None
     quote = pur.rfq_supplier_quote(doc_id, chosen["supplier_id"]) if chosen and chosen["quotation_id"] else None
-    items, asked, total = [], [], None
+    items, asked = [], []
     for l in rq["items"]:
         line = {"code": l["item_code"], "name": l["item_name"], "qty": l["qty_requested"],
                 "price": None, "amount": None, "note": ""}
@@ -268,8 +299,11 @@ def _load_rfq(doc_id, user, supplier_id=None):
                 if q["qty_offered"] < l["qty_requested"]:
                     line["note"] = "Offers %d of %d" % (q["qty_offered"], l["qty_requested"])
         items.append(line)
+    subtotal = None
     if quote is not None:
-        total = str(sum((Decimal(l["amount"]) for l in items if l["amount"] is not None), Decimal("0")).quantize(Decimal("0.01")))
+        subtotal = sum((Decimal(l["amount"]) for l in items if l["amount"] is not None),
+                       Decimal("0")).quantize(Decimal("0.01"))
+    tax = _tax_info(rq.get("vat_mode"), rq.get("ewt_rate"), subtotal)
     deadline = _date(rq["reply_deadline"])
     if chosen:
         contact = " · ".join(x for x in (chosen.get("contact_person"), chosen.get("email")) if x)
@@ -282,11 +316,11 @@ def _load_rfq(doc_id, user, supplier_id=None):
     return _document(
         "RFQ", TITLES["RFQ"], rq["rfq_no"], None, rq.get("sent_at") or rq.get("created_at"),
         ("From", "Warehouse %s — %s" % (rq["warehouse"], rq["warehouse_name"])),
-        party_to, meta, items, user, doc_id, show_prices=True, total=total,
-        notes=[rq.get("terms")],
+        party_to, meta, items, user, doc_id, show_prices=True, total=None,
         fingerprint={"to": ("To", "Suppliers"), "items": asked, "total": None},
         extra={"ref_id": rq["ref_id"], "supplier_id": chosen["supplier_id"] if chosen else None,
-               "supplier_name": chosen["supplier_name"] if chosen else None})
+               "supplier_name": chosen["supplier_name"] if chosen else None,
+               "tax": tax})
 
 
 def _load_po(doc_id, user):
@@ -294,8 +328,7 @@ def _load_po(doc_id, user):
     if po is None:
         return None
     items = [{"code": l["item_code"], "name": l["item_name"], "qty": l["qty_ordered"],
-              "price": l["unit_price"], "amount": l["amount"],
-              "note": "%s received" % l["qty_received"] if l["qty_received"] else ""}
+              "price": l["unit_price"], "amount": l["amount"]}
              for l in po["lines"]]
     return _document(
         "PO", TITLES["PO"], po["po_no"], po["status"], po["po_date"],

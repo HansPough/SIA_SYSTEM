@@ -5,7 +5,8 @@
     {% if d.status and not hide_doc_status %}<div class="doc-status">{{ m.status(d.status) }}</div>{% endif %}
     {% if d.doc_id %}
     <a class="btn small" href="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}" download>Download PDF</a>
-    <button type="button" class="btn small" data-print-doc>Print</button>
+    <button type="button" class="btn small" data-print-doc
+            data-print-pdf="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}">Print</button>
     {% endif %}
   </div>
   {% endif %}
@@ -33,45 +34,66 @@
   {% endif %}
 
   <h2>Items</h2>
-  {% set has_notes = d.lines|selectattr('note')|list|length > 0 %}
   <div class="table-wrap"><table class="data doc-items">
     {% if d.qty_columns %}
+    <colgroup><col style="width:12%"><col>
+      {% for key, label in d.qty_columns %}<col style="width:15%">{% endfor %}
+      <col style="width:9%"></colgroup>
     <thead><tr><th>Code</th><th>Item</th>
       {% for key, label in d.qty_columns %}<th class="num">{{ label }}</th>{% endfor %}
-      <th class="num">Diff</th>{% if has_notes %}<th>Remarks</th>{% endif %}</tr></thead>
+      <th class="num">Diff</th></tr></thead>
     <tbody>
     {% for it in d.lines %}
-    <tr><td class="nowrap">{{ it.code }}</td><td>{{ it.name }}</td>
+    <tr><td class="nowrap">{{ it.code }}</td>
+      <td>{{ it.name }}{% if it.note %}<small class="item-note">{{ it.note }}</small>{% endif %}</td>
       {% for key, label in d.qty_columns %}<td class="num">{{ it[key] if it[key] is not none else '–' }}</td>{% endfor %}
-      <td class="num{% if it.diff is not none and it.diff < 0 %} diff-short{% elif it.diff == 0 %} diff-zero{% endif %}">{{ it.diff if it.diff is not none else '–' }}</td>
-      {% if has_notes %}<td>{{ it.note or '–' }}</td>{% endif %}</tr>
+      <td class="num{% if it.diff is not none and it.diff < 0 %} diff-short{% elif it.diff == 0 %} diff-zero{% endif %}">{{ it.diff if it.diff is not none else '–' }}</td></tr>
     {% else %}
-    <tr><td colspan="{{ 3 + d.qty_columns|length + (1 if has_notes else 0) }}" class="muted">No items.</td></tr>
+    <tr><td colspan="{{ 3 + d.qty_columns|length }}" class="muted">No items.</td></tr>
     {% endfor %}
     </tbody>
     {% if d.qty_totals %}
     <tfoot><tr><td colspan="2" class="num"><strong>Total</strong></td>
       {% for key, label in d.qty_columns %}<td class="num"><strong>{{ d.qty_totals[key] if d.qty_totals[key] is not none else '–' }}</strong></td>{% endfor %}
-      <td class="num{% if d.qty_totals.diff is not none and d.qty_totals.diff < 0 %} diff-short{% elif d.qty_totals.diff == 0 %} diff-zero{% endif %}"><strong>{{ d.qty_totals.diff if d.qty_totals.diff is not none else '–' }}</strong></td>
-      {% if has_notes %}<td></td>{% endif %}</tr></tfoot>
+      <td class="num{% if d.qty_totals.diff is not none and d.qty_totals.diff < 0 %} diff-short{% elif d.qty_totals.diff == 0 %} diff-zero{% endif %}"><strong>{{ d.qty_totals.diff if d.qty_totals.diff is not none else '–' }}</strong></td></tr></tfoot>
     {% endif %}
     {% else %}
-    <thead><tr><th>Code</th><th>Item</th><th class="num">Qty</th>{% if d.show_prices %}<th class="num">Unit price</th><th class="num">Amount</th>{% endif %}{% if has_notes %}<th>Note</th>{% endif %}</tr></thead>
+    <colgroup><col style="width:14%"><col><col style="width:10%">
+      {% if d.show_prices %}<col style="width:17%"><col style="width:17%">{% endif %}</colgroup>
+    <thead><tr><th>Code</th><th>Item</th><th class="num">Qty</th>{% if d.show_prices %}<th class="num">Unit price</th><th class="num">Amount</th>{% endif %}</tr></thead>
     <tbody>
     {% for it in d.lines %}
-    <tr><td class="nowrap">{{ it.code }}</td><td>{{ it.name }}</td><td class="num">{{ it.qty }}</td>
-      {% if d.show_prices %}<td class="num">{{ it.price|money if it.price is not none else '–' }}</td><td class="num">{{ it.amount|money if it.amount is not none else '–' }}</td>{% endif %}
-      {% if has_notes %}<td>{{ it.note or '' }}</td>{% endif %}</tr>
+    <tr><td class="nowrap">{{ it.code }}</td>
+      <td>{{ it.name }}{% if it.note %}<small class="item-note">{{ it.note }}</small>{% endif %}</td><td class="num">{{ it.qty }}</td>
+      {% if d.show_prices %}<td class="num">{{ it.price|money if it.price is not none else '–' }}</td><td class="num">{{ it.amount|money if it.amount is not none else '–' }}</td>{% endif %}</tr>
     {% else %}
-    <tr><td colspan="{{ (5 if d.show_prices else 3) + (1 if has_notes else 0) }}" class="muted">No items.</td></tr>
+    <tr><td colspan="{{ 5 if d.show_prices else 3 }}" class="muted">No items.</td></tr>
     {% endfor %}
     </tbody>
     {% if d.total is not none %}
-    <tfoot><tr><td colspan="{{ 4 if d.show_prices else 2 }}" class="num"><strong>Total</strong></td>
-      <td class="num"><strong>{{ d.total|money }}</strong></td>{% if d.show_prices and has_notes %}<td></td>{% endif %}</tr></tfoot>
+    <tfoot><tr><td colspan="{{ 4 if d.show_prices else 2 }}" class="num"><strong>{{ d.total_label or 'Total' }}</strong></td>
+      <td class="num"><strong>{{ d.total|money }}</strong></td></tr></tfoot>
     {% endif %}
     {% endif %}
   </table></div>
+
+  {% if d.tax %}
+  <div class="doc-tax">
+    <div class="doc-tax-facts">
+      <div><span>VAT</span><strong>{{ d.tax.vat_label }}</strong></div>
+      <div><span>EWT</span><strong>{% if d.tax.ewt %}{{ d.tax.ewt|int }}%{% else %}None{% endif %}</strong></div>
+      <div><span>Prices</span><strong>VAT-exclusive</strong></div>
+    </div>
+    {% if d.tax.subtotal is not none %}
+    <table class="doc-totals">
+      <tr><td>Subtotal</td><td class="num">{{ d.tax.subtotal|money }}</td></tr>
+      <tr><td>VAT ({{ d.tax.rate|int }}%)</td><td class="num">{{ d.tax.vat|money }}</td></tr>
+      <tr class="doc-total"><td>Total</td><td class="num">{{ d.tax.total|money }}</td></tr>
+      {% if d.tax.ewt %}<tr class="doc-ewt"><td>EWT withheld ({{ d.tax.ewt|int }}%)</td><td class="num">{{ d.tax.ewt_amount|money }}</td></tr>{% endif %}
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if d.notes %}
   <h2>Remarks</h2>
@@ -106,5 +128,4 @@
     </div>
     {% endfor %}
   </div>
-  <p class="doc-foot">Ref {{ d.doc_hash[:12]|upper }}</p>
 </div>

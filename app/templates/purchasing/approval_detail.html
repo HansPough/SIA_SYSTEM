@@ -87,13 +87,11 @@
 </div>
 {% endfor %}
 
-{% if appr.open_lines or appr.dropped_lines %}
+{% if appr.open_lines %}
 <div class="card">
-  {% if appr.open_lines %}<p><strong>Still without a supplier:</strong>
+  <p><strong>Still without a supplier:</strong>
     {% for l in appr.open_lines %}{{ l.item_name }} ({{ l.open }}){{ ', ' if not loop.last }}{% endfor %}.
-    <span class="muted">The warehouse manager will order these separately once another supplier quotes.</span></p>{% endif %}
-  {% if appr.dropped_lines %}<p><strong>Dropped:</strong>
-    {% for l in appr.dropped_lines %}{{ l.item_name }} ({{ l.qty_dropped }}: {{ l.dropped_reason }}){{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+    <span class="muted">The warehouse manager will order these separately once another supplier quotes.</span></p>
 </div>
 {% endif %}
 

@@ -95,9 +95,10 @@ class DocumentTests(Base):
         self.chain()
         self.receive(qty_b=2, reason="one short")
         page = self.c.get("/documents/AR/1").get_data(as_text=True)
-        for heading in ("Requested", "Received", "Diff", "Remarks"):
+        for heading in ("Requested", "Received", "Diff"):
             self.assertIn(">%s<" % heading, page)
-        self.assertIn("one short", page)
+        self.assertNotIn(">Remarks<", page)                     # no per-line remarks column
+        self.assertIn('class="item-note">one short', page)      # the reason sits under the item
         self.assertIn('class="num diff-short">-1</td>', page)   # a short line stands out
         self.assertIn("Yes (-1 pcs)", page)
 
@@ -497,12 +498,11 @@ class DocumentTests(Base):
 
     # ---- plain documents ------------------------------------------------------------------------
 
-    def test_the_footer_is_only_the_reference(self):
+    def test_the_page_has_no_fingerprint_footer(self):
         self.chain()
         page = self.c.get("/documents/TS/1").get_data(as_text=True)
-        foot = page[page.index('<p class="doc-foot">'):]
-        foot = foot[:foot.index("</p>")]
-        self.assertRegex(foot, r'^<p class="doc-foot">Ref [0-9A-F]{12}$')
+        self.assertNotIn('class="doc-foot"', page)
+        self.assertNotRegex(page, r"Ref [0-9A-F]{12}")
         for gone in ("Signed electronically", "fingerprint", "Each signature records"):
             self.assertNotIn(gone, page)
 
@@ -522,22 +522,23 @@ class DocumentTests(Base):
             return docs.load(doc_type, doc_id, {"id": self.uid["owner"], "role": "owner", "location_id": None,
                                                 "full_name": "owner", "username": "owner"})
 
-    def test_the_pdf_footer_is_only_the_reference_and_has_no_remarks_column_without_remarks(self):
+    def test_the_pdf_footer_is_just_the_document_number_and_has_no_remarks_column(self):
         self.chain()
         pdf = self.pdf_text(self.owner_doc("TS", 1))
-        self.assertIn(b"Ref ", pdf)
+        self.assertIn(b"TS-2026-0001", pdf)
+        self.assertNotIn(b"Ref ", pdf)
         self.assertNotIn(b"Signed electronically", pdf)
         self.assertNotIn(b"Content ref", pdf)
         self.assertNotIn(b"Remarks", pdf)
 
-    def test_a_notes_column_appears_in_the_pdf_only_when_a_line_has_a_note(self):
+    def test_a_line_note_prints_under_the_item_in_the_pdf(self):
         self.chain()
         data = self.owner_doc("TS", 1)
         data["lines"][0]["note"] = "short: the rest is on order"
-        self.assertIn(b"Remarks", self.pdf_text(data))
+        self.assertIn(b"short: the rest is on order", self.pdf_text(data))
         for line in data["lines"]:
             line["note"] = ""
-        self.assertNotIn(b"Remarks", self.pdf_text(data))
+        self.assertNotIn(b"short: the rest is on order", self.pdf_text(data))
 
 
 if __name__ == "__main__":

@@ -6,8 +6,7 @@ depend on the browser's Print dialog.
 
 Signature block rules
   * signed line      drawn signature (if the account has one), the signer's name
-                     and role from the account, date and time, and a short
-                     reference code (first 12 characters of the document fingerprint)
+                     and role from the account, and the date and time
   * not signed yet   empty line with "Not signed yet"
   * hand signature   empty line (the driver has no login)
   * content changed  a visible warning if the document was altered after signing
@@ -113,7 +112,7 @@ def _signature_image(data_url, max_w, max_h):
 
 
 def _header(doc, company, st):
-    logo = Image(LOGO_PATH, width=22 * mm, height=22 * mm) if os.path.exists(LOGO_PATH) else ""
+    logo = Image(LOGO_PATH, width=13 * mm, height=13 * mm) if os.path.exists(LOGO_PATH) else ""
     left = [Paragraph("<b>%s</b>" % _t(company.upper()), ParagraphStyle(
                 "brand", parent=st["base"], fontSize=13, leading=16))]
     right = [Paragraph(_t(doc["title"]), st["right_b"]),
@@ -121,7 +120,7 @@ def _header(doc, company, st):
              Paragraph("Date: %s" % _t(doc["date"]), st["right"])]
     if doc.get("status"):
         right.append(Paragraph("Status: %s" % _t(doc["status"]), st["right"]))
-    t = Table([[logo, left, right]], colWidths=[26 * mm, CONTENT_W - 26 * mm - 62 * mm, 62 * mm])
+    t = Table([[logo, left, right]], colWidths=[16 * mm, CONTENT_W - 16 * mm - 62 * mm, 62 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                            ("LINEBELOW", (0, 0), (-1, 0), 1.6, INK),
                            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -147,7 +146,7 @@ def _parties_and_meta(doc, st):
             while len(chunk) < per_row:
                 chunk.append(["", ""])
             rows.append([chunk[0][0], chunk[0][1], chunk[1][0], chunk[1][1]])
-        t = Table(rows, colWidths=[26 * mm, CONTENT_W / 2 - 26 * mm, 26 * mm, CONTENT_W / 2 - 26 * mm])
+        t = Table(rows, colWidths=[31 * mm, CONTENT_W / 2 - 31 * mm, 31 * mm, CONTENT_W / 2 - 31 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (0, -1), 0),
                                ("BACKGROUND", (0, 0), (-1, -1), SOFT)]))
@@ -156,21 +155,21 @@ def _parties_and_meta(doc, st):
 
 
 def _qty_items_table(doc, st):
-    """Items with a quantity breakdown (TS, AR): requested/received, diff, remarks, totals."""
+    """Items with a quantity breakdown (TS, AR): requested/dispatched/received, diff, totals."""
     cols = doc["qty_columns"]
     head = [Paragraph("<b>Code</b>", st["cell"]), Paragraph("<b>Item</b>", st["cell"])]
     head += [Paragraph("<b>%s</b>" % label, st["numhead"]) for _, label in cols]
-    has_notes = any(it.get("note") for it in doc["lines"])
-    head += [Paragraph("<b>Diff</b>", st["numhead"])] + ([Paragraph("<b>Remarks</b>", st["cell"])] if has_notes else [])
+    head += [Paragraph("<b>Diff</b>", st["numhead"])]
     rows = [head]
     for it in doc["lines"]:
-        row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(_t(it.get("name")), st["cell"])]
+        name = _t(it.get("name"))
+        if it.get("note"):
+            name += "<br/><font size='6.5' color='#666666'>%s</font>" % _t(it["note"])
+        row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(name, st["cell"])]
         for key, _ in cols:
             value = it.get(key)
             row.append(Paragraph("–" if value is None else str(value), st["right"]))
         row.append(_diff_cell(it.get("diff"), st))
-        if has_notes:
-            row.append(Paragraph(_t(it.get("note") or "–"), st["cell"]))
         rows.append(row)
     if not doc["lines"]:
         rows.append([Paragraph("No items.", st["small"])] + [""] * (len(head) - 1))
@@ -182,12 +181,10 @@ def _qty_items_table(doc, st):
             value = totals.get(key)
             row.append(Paragraph("<b>%s</b>" % ("–" if value is None else value), st["right_b"]))
         row.append(_diff_cell(totals.get("diff"), st, bold=True))
-        if has_notes:
-            row.append("")
         rows.append(row)
-    widths = [22 * mm, 0] + [21 * mm] * len(cols) + [13 * mm] + ([34 * mm] if has_notes else [])
+    widths = [22 * mm, 0] + [21 * mm] * len(cols) + [13 * mm]
     widths[1] = CONTENT_W - sum(widths)
-    t = Table(rows, colWidths=widths, repeatRows=1)
+    t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
              ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
@@ -207,34 +204,31 @@ def _items_table(doc, st):
     if doc.get("qty_columns"):
         return _qty_items_table(doc, st)
     prices = doc["show_prices"]
-    has_notes = any(it.get("note") for it in doc["lines"])
-    head = ["Code", "Item", "Qty"] + (["Unit price", "Amount"] if prices else []) + (["Note"] if has_notes else [])
+    head = ["Code", "Item", "Qty"] + (["Unit price", "Amount"] if prices else [])
     rows = [[Paragraph("<b>%s</b>" % h, st["cell"]) for h in head]]
     for it in doc["lines"]:
-        row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(_t(it.get("name")), st["cell"]),
+        name = _t(it.get("name"))
+        if it.get("note"):
+            name += "<br/><font size='6.5' color='#666666'>%s</font>" % _t(it["note"])
+        row = [Paragraph(_t(it.get("code")), st["cell"]), Paragraph(name, st["cell"]),
                Paragraph(_t(it.get("qty")), st["right"])]
         if prices:
             row += [Paragraph(_t(_amount_text(it.get("price"))), st["right"]),
                     Paragraph(_t(_amount_text(it.get("amount"))), st["right"])]
-        if has_notes:
-            row.append(Paragraph(_t(it.get("note") or ""), st["cell"]))
         rows.append(row)
     if not doc["lines"]:
         rows.append([Paragraph("No items.", st["small"])] + [""] * (len(head) - 1))
     if prices and doc.get("total") is not None:
         pad = [""] * 2
-        rows.append(pad + [Paragraph("<b>Total</b>", st["right"]), "",
-                           Paragraph("<b>%s</b>" % _t("{:,.2f}".format(float(doc["total"] or 0))), st["right"])]
-                    + ([""] if has_notes else []))
+        rows.append(pad + [Paragraph("<b>%s</b>" % _t(doc.get("total_label") or "Total"), st["right"]), "",
+                           Paragraph("<b>%s</b>" % _t("{:,.2f}".format(float(doc["total"] or 0))), st["right"])])
 
-    note_w = [30 * mm] if prices else [50 * mm]
     if prices:
-        widths = [24 * mm, 0, 14 * mm, 24 * mm, 26 * mm] + (note_w if has_notes else [])
-        widths[1] = CONTENT_W - sum(widths)
+        widths = [24 * mm, 0, 14 * mm, 24 * mm, 26 * mm]
     else:
-        widths = [26 * mm, 0, 18 * mm] + (note_w if has_notes else [])
-        widths[1] = CONTENT_W - sum(widths)
-    t = Table(rows, colWidths=widths, repeatRows=1)
+        widths = [24 * mm, 0, 18 * mm]
+    widths[1] = CONTENT_W - sum(widths)
+    t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
              ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
@@ -266,8 +260,6 @@ def _signature_block(doc, st):
             cell.append(Paragraph("Signed %s" % _t(str(sig["signed_at"])[:16]), st["small"]))
             if sig.get("captured_by_name"):
                 cell.append(Paragraph("Captured by %s" % _t(sig["captured_by_name"]), st["small"]))
-            if sig.get("doc_hash"):
-                cell.append(Paragraph("Ref %s" % _t(sig["doc_hash"][:12].upper()), st["small"]))
             if s["changed"]:
                 cell.append(Paragraph("WARNING: the document was changed after this signature.", st["warn"]))
         else:
@@ -294,6 +286,31 @@ def _signature_block(doc, st):
     return flow
 
 
+def _tax_block(doc, st):
+    """The RFQ's tax terms, compact: VAT and EWT, then Subtotal / VAT / Total when priced."""
+    tax = doc["tax"]
+    flow = []
+    ewt = ("%d%%" % int(tax["ewt"])) if tax.get("ewt") else "None"
+    facts = "VAT <b>%s</b>   ·   EWT <b>%s</b>   ·   Prices are VAT-exclusive" % (_t(tax["vat_label"]), _t(ewt))
+    flow.append(Spacer(1, 8))
+    flow.append(Paragraph(facts, st["small"]))
+    if tax.get("subtotal") is not None:
+        rows = [["Subtotal", _t("{:,.2f}".format(float(tax["subtotal"])))],
+                ["VAT (%d%%)" % int(tax["rate"]), _t("{:,.2f}".format(float(tax["vat"])))],
+                ["Total", _t("{:,.2f}".format(float(tax["total"])))]]
+        if tax.get("ewt"):
+            rows.append(["EWT withheld (%d%%)" % int(tax["ewt"]),
+                         _t("{:,.2f}".format(float(tax["ewt_amount"])))])
+        t = Table([[Paragraph(_t(a), st["right"]), Paragraph(b, st["right_b"] if a == "Total" else st["right"])]
+                   for a, b in rows], colWidths=[CONTENT_W - 34 * mm, 34 * mm])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                               ("LINEABOVE", (0, 2), (-1, 2), 0.9, INK),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        flow.append(t)
+    return flow
+
+
 def build_pdf(doc, company="3T Tire Supply"):
     """Return the PDF bytes for one document (the dict from document_ops.load)."""
     st = _styles()
@@ -304,18 +321,19 @@ def build_pdf(doc, company="3T Tire Supply"):
     story = [_header(doc, company, st), Spacer(1, 2)]
     story += _parties_and_meta(doc, st)
     story += [Paragraph("Items", st["h2"]), _items_table(doc, st)]
+    if doc.get("tax"):
+        story += _tax_block(doc, st)
     if doc.get("notes"):
         story += [Paragraph("Remarks", st["h2"])] + [Paragraph(_t(n), st["base"]) for n in doc["notes"]]
     story += [Spacer(1, 8), KeepTogether([Paragraph("Signatures", st["h2"])] + _signature_block(doc, st))]
 
     changed = any(s["changed"] for s in doc["slots"])
-    ref = doc["doc_hash"][:12].upper()
 
     def footer(canvas, _doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
-        canvas.drawString(MARGIN, 9 * mm, "%s  |  Ref %s" % (doc["doc_no"], ref))
+        canvas.drawString(MARGIN, 9 * mm, doc["doc_no"])
         canvas.drawRightString(PAGE_W - MARGIN, 9 * mm, "Page %d" % canvas.getPageNumber())
         if changed:
             canvas.setFillColor(WARN)

@@ -59,7 +59,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
   box-shadow: 0 2px 0 var(--brand);
 }
 .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; margin-right: auto; }
-.brand-logo { width: 46px; height: 46px; object-fit: contain; }
+.brand-logo { width: 38px; height: 38px; object-fit: contain; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.15; font-weight: 800; letter-spacing: .1em; font-size: 15px; }
 .brand-name small { color: var(--muted); font-size: 10px; letter-spacing: .16em; font-weight: 600; text-transform: uppercase; }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
@@ -347,18 +347,17 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .snooze-form select { width: auto; min-width: 110px; min-height: 30px; height: 30px; padding: 0 8px; font-size: 12.5px; }
 .snooze-note { color: #3b3fa8; font-weight: 600; font-size: 12px; }
 
-/* ---------- inline forms inside a list row ---------- */
-.inline-row.drop-form { flex-wrap: nowrap; white-space: normal; }
-.drop-form input[type=text] { width: 150px; min-width: 0; min-height: 30px; height: 30px; padding: 0 8px; font-size: 12.5px; }
-
 /* ---------- print ---------- */
 @media print {
-  @page { size: A4; margin: 14mm; }
+  /* The printed sheet should look like the PDF, not like a web page: with no page margin the
+     browser has no room to draw its date/URL header and page-number footer. The paper margin
+     is the padding on .content. */
+  @page { size: A4; margin: 0; }
   body { background: #fff; font-size: 11pt; color: #000; }
   .topbar, .sidebar, .nav-toggle, .skip-link, .actions, .flash, .pager, .no-print, .filters, .page-head, .page-sub,
   .toast-stack { display: none !important; }
   .shell { display: block; }
-  .content { max-width: none; padding: 0; }
+  .content { max-width: none; padding: 14mm 14mm 12mm; }
   .card { border: 0; box-shadow: none; padding: 0; margin: 0 0 12pt; }
   .table-wrap { border: 0; overflow: visible; }
   table.data th { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; position: static; }
@@ -400,7 +399,7 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .doc-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: -4px 0 14px; }
 .doc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 2px solid var(--ink); padding-bottom: 14px; }
 .doc-brand { display: flex; align-items: center; gap: 14px; }
-.doc-logo { width: 58px; height: 58px; object-fit: contain; }
+.doc-logo { width: 42px; height: 42px; object-fit: contain; }
 .doc-company { font-weight: 800; letter-spacing: .1em; font-size: 16px; }
 .doc-id { text-align: right; margin-left: auto; }
 .doc-title { margin: 0; font-size: 20px; }
@@ -413,9 +412,25 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 24px;
   margin: 14px 0 6px; }
 .doc-items { margin-top: 4px; }
+/* The item table fills the document, with the description column taking the slack so the
+   numbers never drift away from their headings. */
+table.data.doc-items { width: 100%; table-layout: fixed; }
+table.data.doc-items th, table.data.doc-items td { padding-left: 10px; padding-right: 10px; overflow-wrap: anywhere; }
 .doc-items td.diff-short, .doc-items td.diff-short strong { color: var(--danger); font-weight: 700; }
 .doc-items td.diff-zero, .doc-items td.diff-zero strong { color: var(--muted); }
 .doc-notes p { margin: 4px 0; }
+/* A line's reason (short dispatch, rejection) sits under its name, not in its own column. */
+.doc-items .item-note { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+/* The RFQ tax terms: one compact row, then the amounts when a supplier's prices are known. */
+.doc-tax { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-top: 14px; flex-wrap: wrap; }
+.doc-tax-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12px; }
+.doc-tax-facts span { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.doc-tax-facts strong { font-size: 12.5px; }
+.doc-totals { border-collapse: collapse; min-width: 250px; margin-left: auto; }
+.doc-totals td { padding: 3px 0 3px 18px; font-size: 12.5px; }
+.doc-totals .num { text-align: right; white-space: nowrap; }
+.doc-totals .doc-total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5px; }
+.doc-totals .doc-ewt td { color: var(--muted); font-size: 11.5px; }
 .sign-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 22px; margin-top: 10px; }
 .sign-box { border-top: 1.5px solid var(--ink); padding-top: 7px; min-height: 84px; }
 .sign-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -425,7 +440,6 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .sign-space { height: 30px; }
 .sign-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .sign-form input { max-width: 170px; padding: 5px 7px; font-size: 12px; }
-.doc-foot { margin-top: 22px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 7px; }
 @media print {
   /* a printed page is narrow, but it is not a phone: keep the two-column document layout */
   .doc-parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
@@ -439,7 +453,6 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
   .doc-no { color: #000; }
   .doc { padding: 0; }
   .sign-box { min-height: 70pt; }
-  .doc-foot { color: #333; }
 }
 
 /* ---------- signing ---------- */

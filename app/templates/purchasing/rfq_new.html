@@ -10,6 +10,21 @@
   {{ m.field('REF no.', 'ref_no', 'text', value=data.ref.ref_no, readonly=True) }}
   {{ m.field('Warehouse', 'warehouse', 'text', value=data.warehouse, readonly=True) }}
   {{ m.field('Reply deadline', 'reply_deadline', 'date', value=f.get('reply_deadline', '')) }}
+  <div class="field span-1"><label for="vat_mode">VAT</label>
+    <select id="vat_mode" name="vat_mode">
+      <option value="standard" {{ 'selected' if f.get('vat_mode', 'standard') == 'standard' }}>VAT 12%</option>
+      <option value="zero_rated" {{ 'selected' if f.get('vat_mode') == 'zero_rated' }}>VAT zero-rated (0%)</option>
+      <option value="exempt" {{ 'selected' if f.get('vat_mode') == 'exempt' }}>VAT-exempt</option>
+      <option value="export" {{ 'selected' if f.get('vat_mode') == 'export' }}>Export (0%)</option>
+    </select>
+  </div>
+  <div class="field span-1"><label for="ewt_rate">EWT withheld by buyer</label>
+    <select id="ewt_rate" name="ewt_rate">
+      <option value="0" {{ 'selected' if f.get('ewt_rate', '0') == '0' }}>None</option>
+      <option value="1" {{ 'selected' if f.get('ewt_rate') == '1' }}>1%</option>
+      <option value="2" {{ 'selected' if f.get('ewt_rate') == '2' }}>2%</option>
+    </select>
+  </div>
 </div>
 
 <fieldset class="pick-set" data-pick-set>
@@ -34,9 +49,6 @@
     {% endfor %}
   </div>
 </fieldset>
-
-<div class="grid">
-</div>
 
 <h2>{{ 'Items still without a supplier' if data.round > 1 else 'Items' }}</h2>
 <div class="table-wrap"><table class="data">

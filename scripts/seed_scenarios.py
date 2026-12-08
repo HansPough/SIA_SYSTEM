@@ -560,15 +560,6 @@ def run(app):
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q1_, its[2]["id"]: "open"})
     note("REF", "Partly ordered (1 item still open)", ref_no, "whmgr", "'Ask more suppliers (new RFQ)' for the open item")
 
-    # P8: an item given up, can be restored
-    ref_id, ref_no, its = ref(2)
-    rfq(ref_id, [S3])
-    q3_ = quote(ref_id, S3, [(its[0], 20, 1405, 7)])
-    choose(ref_id, {its[0]["id"]: "q:%d" % q3_, its[1]["id"]: "open"})
-    whmgr.post("/purchasing/ref/%d/drop" % ref_id, {"ref_item_id": line_ids(ref_id)[its[1]["id"]],
-               "reason": "Maker discontinued this size"}, "give up an item")
-    note("REF", "An item was GIVEN UP (can be restored)", ref_no, "whmgr", "Press 'Restore' on the dropped item")
-
     # P11: a quotation that has already expired
     ref_id, ref_no, its = ref(1)
     rfq(ref_id, [S3])

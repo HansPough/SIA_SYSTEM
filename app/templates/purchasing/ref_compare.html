@@ -8,7 +8,7 @@
 <div class="flash">This REF is already waiting for the owner's decision.</div>
 <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 {% elif not data.lines %}
-<div class="flash success">Every item on this REF is already ordered or dropped.</div>
+<div class="flash success">Every item on this REF is already ordered.</div>
 <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 {% else %}
 <form method="post" class="card" data-split>
@@ -32,7 +32,6 @@
     <dl class="item-stats">
       <div><dt>Requested</dt><dd>{{ l.qty_requested }}</dd></div>
       {% if l.on_po %}<div><dt>Ordered</dt><dd>{{ l.on_po }}</dd></div>{% endif %}
-      {% if l.qty_dropped %}<div><dt>Dropped</dt><dd>{{ l.qty_dropped }}</dd></div>{% endif %}
       <div class="stat-need"><dt>Still needed</dt><dd>{{ l.open }}</dd></div>
     </dl>
   </header>
@@ -110,12 +109,11 @@
 {% if data.done %}
 <h2>Already covered</h2>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>Item</th><th class="num">Requested</th><th>Ordered on</th><th class="num">Dropped</th></tr></thead>
+<thead><tr><th>Item</th><th class="num">Requested</th><th>Ordered on</th></tr></thead>
 <tbody>
 {% for l in data.done %}
 <tr><td>{{ l.item_name }}</td><td class="num">{{ l.qty_requested }}</td>
-<td>{{ l.po_nos|join(', ') if l.po_nos else '–' }}</td>
-<td class="num">{% if l.qty_dropped %}{{ l.qty_dropped }} <small class="muted">{{ l.dropped_reason }}</small>{% else %}–{% endif %}</td></tr>
+<td>{{ l.po_nos|join(', ') if l.po_nos else '–' }}</td></tr>
 {% endfor %}
 </tbody>
 </table></div>

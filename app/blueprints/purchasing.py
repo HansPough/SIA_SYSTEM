@@ -261,7 +261,8 @@ def rfq_new(ref_id):
     if request.method == "POST":
         try:
             rfq_no, n, rfq_id = pur.create_rfq(user, ref_id, request.form.getlist("supplier_ids[]"),
-                                               request.form.get("reply_deadline"), request.form.get("terms"))
+                                               request.form.get("reply_deadline"), request.form.get("terms"),
+                                               request.form.get("vat_mode"), request.form.get("ewt_rate"))
             docs.sign_on_action(user, "RFQ", rfq_id, "prepared_by")     # signed in the same save
             inv.commit()
         except InventoryError as e:
@@ -353,42 +354,6 @@ def ref_compare(ref_id):
                              " Some items are still open." if left else ""), "success")
             return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     return render_template("purchasing/ref_compare.html", data=data, f=request.form)
-
-
-@bp.route("/ref/<int:ref_id>/restore", methods=["POST"])
-@roles_required("warehouse_manager")
-def ref_restore(ref_id):
-    """Undo a give-up: the item needs a supplier again."""
-    user = current_user()
-    try:
-        ref_no, item = pur.restore_dropped(user, ref_id, request.form.get("ref_item_id"))
-        inv.commit()
-    except InventoryError as e:
-        inv.rollback()
-        flash(str(e), "error")
-    else:
-        flash("%s is back on %s and needs a supplier again." % (item, ref_no), "success")
-    return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
-
-
-@bp.route("/ref/<int:ref_id>/drop", methods=["POST"])
-@roles_required("warehouse_manager")
-def ref_drop(ref_id):
-    """Give up on an item nobody can supply, with a reason."""
-    user = current_user()
-    try:
-        ref_no, _n = pur.drop_open_lines(user, ref_id, [(request.form.get("ref_item_id"),
-                                                          request.form.get("reason"))])
-        notes = list(getattr(pur.drop_open_lines, "notes", []))
-        inv.commit()
-    except InventoryError as e:
-        inv.rollback()
-        flash(str(e), "error")
-    else:
-        flash("Item dropped from %s." % ref_no, "success")
-        for note in notes:
-            flash(note, "info")
-    return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
 
 
 # ---------------------------------------------------------------------
