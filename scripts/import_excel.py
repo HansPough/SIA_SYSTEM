@@ -75,7 +75,16 @@ def main():
                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s);" %
                    tuple(sql(x) for x in (it["code"], it["name"], it["brand"], it["model"], it["size"], it["ply"],
                                           it["pattern"], it["category"])))
-    out += ["", "COMMIT;", ""]
+    out += ["", "-- Fill the few blanks the name parser leaves behind, so every item shows every column.",
+            "UPDATE items SET model = 'O-Ring', size = '05-2021' WHERE item_code = 'OTH-0001';",
+            "UPDATE items SET model = 'Tube' WHERE category = 'tube' AND (model IS NULL OR btrim(model) = '');",
+            "UPDATE items SET model = 'Flap' WHERE category = 'flap' AND (model IS NULL OR btrim(model) = '');",
+            "UPDATE items SET model = 'FARMAX' WHERE category = 'tire' AND (model IS NULL OR btrim(model) = '')",
+            "    AND item_name ILIKE '%FARMAX%';",
+            "UPDATE items SET model = 'N/A' WHERE model IS NULL OR btrim(model) = '';",
+            "UPDATE items SET size = 'N/A' WHERE size IS NULL OR btrim(size) = '';",
+            "UPDATE items SET ply_rating = 'N/A' WHERE ply_rating IS NULL;",
+            "", "COMMIT;", ""]
     open(a.items_out, "w", encoding="utf-8").write("\n".join(out))
 
     n_demo = 0

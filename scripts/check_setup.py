@@ -45,6 +45,8 @@ REQUIRED_COLUMNS = {
     "purchase_approvals": ["batch_id"],                                                  # migration 012
     "replenishment_items": ["qty_dropped", "dropped_reason"],                            # migration 012
     "quotation_items": ["superseded_at"],                                                # migration 018
+    "rfqs": ["vat_mode", "price_basis"],                                                 # migrations 024, 025
+    "quotations": ["vat_mode"],                                                          # migration 026
     "purchase_approval_items": ["approval_id", "replenishment_item_id", "item_id", "qty", "unit_price",
                                 "quotation_id", "lead_time_days"],
 }

@@ -182,13 +182,14 @@ def reset_database():
 
 def build_world():
     print("Building suppliers, drivers, vehicles and signatures ...")
-    suppliers = [("Highland Wheels Corp", "Ana Reyes", "ana@highlandwheels.example", True, True),
-                 ("Metro Rubber Supply", "Ben Cruz", "ben@metrorubber.example", True, True),
-                 ("Northern Tire Trading", "Carla Tan", "carla@northerntire.example", False, True),
-                 ("Pacific Tire Imports", "Dino Lim", "dino@pacifictire.example", False, False)]
-    for name, contact, email, regular, active in suppliers:
-        x("INSERT INTO suppliers (supplier_name, contact_person, email, is_regular, is_active) "
-          "VALUES (:n, :c, :e, :r, :a)", n=name, c=contact, e=email, r=regular, a=active)
+    suppliers = [("Highland Wheels Corp", "Ana Reyes", "ana@highlandwheels.example", "0919 555 0103", "Baguio City", True, True),
+                 ("Metro Rubber Supply", "Ben Cruz", "ben@metrorubber.example", "0918 555 0102", "Quezon City", True, True),
+                 ("Northern Tire Trading", "Carla Tan", "carla@northerntire.example", "0917 555 0101", "Batangas City", False, True),
+                 ("Pacific Tire Imports", "Dino Lim", "dino@pacifictire.example", "0921 555 0105", "Manila", False, False)]
+    for name, contact, email, phone, address, regular, active in suppliers:
+        x("INSERT INTO suppliers (supplier_name, contact_person, email, phone, address, is_regular, is_active) "
+          "VALUES (:n, :c, :e, :p, :a, :r, :act)",
+          n=name, c=contact, e=email, p=phone, a=address, r=regular, act=active)
     for name, phone, lic, active in (("Juan Dela Cruz", "0917-111-1111", "N01-23-456789", True),
                                      ("Pedro Santos", "0918-222-2222", "N02-34-567890", True),
                                      ("Mario Reyes (resigned)", "0919-333-3333", "N03-45-678901", False)):
