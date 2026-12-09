@@ -104,7 +104,8 @@ def roles_required(*allowed):
             if role is None:
                 return redirect(url_for("auth.login", next=request.path))
             if role not in allowed:
-                abort(403)
+                abort(403, description="This page is for: %s." % ", ".join(
+                    ROLE_LABELS.get(r, r) for r in allowed))
             return view(*args, **kwargs)
         return wrapped
     return decorator

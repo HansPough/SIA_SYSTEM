@@ -62,35 +62,36 @@ def login():
     if session.get("role"):
         return redirect(url_for("dashboard.index"))
     if request.method == "POST":
-        username = (request.form.get("username") or "").strip()
+        email = (request.form.get("email") or request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
-        if not username or not password:
-            flash("Enter your username and password.", "error")
-            return render_template("login.html", username=username, next=request.args.get("next", ""))
+        if not email or not password:
+            flash("Enter your email and password.", "error")
+            return render_template("login.html", email=email, next=request.args.get("next", ""))
         try:
             user = inv.backend().one(
                 "SELECT u.id, u.username, u.full_name, u.location_id, u.password_hash, r.code AS role "
                 "FROM users u JOIN roles r ON r.id = u.role_id "
-                "WHERE LOWER(u.username) = :u AND u.is_active", u=username.lower())
+                "WHERE (LOWER(u.email) = :u OR LOWER(u.username) = :u) AND u.is_active",
+                u=email.lower())
         except Exception as e:          # database not reachable / not created yet
             current_app.logger.warning("Login query failed: %s", e)
             flash("The database is not available yet. Ask the administrator to load it.", "error")
-            return render_template("login.html", username=username, next=request.args.get("next", ""))
+            return render_template("login.html", email=email, next=request.args.get("next", ""))
         if user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
             try:
                 inv.write_audit(user["id"] if user else None, "login_failed", "users", user["id"] if user else None,
-                                new={"username": username[:50]})
+                                new={"username": email[:50]})
                 inv.commit()
             except Exception:
                 inv.rollback()
-            flash("Invalid username or password.", "error")
-            return render_template("login.html", username=username, next=request.args.get("next", ""))
+            flash("Invalid email or password.", "error")
+            return render_template("login.html", email=email, next=request.args.get("next", ""))
         _set_session(user["role"], user)
         inv.write_audit(user["id"], "login", "users", user["id"],
                         new={"username": user["username"], "role": user["role"]})
         inv.commit()
         return redirect(_safe_next(request.args.get("next")) or url_for("dashboard.index"))
-    return render_template("login.html", username="", next=request.args.get("next", ""))
+    return render_template("login.html", email="", next=request.args.get("next", ""))
 
 
 @bp.route("/account", methods=["GET", "POST"])

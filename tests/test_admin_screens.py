@@ -53,7 +53,7 @@ class LoginTests(Base):
     def test_login_rejects_wrong_password_and_accepts_correct_one(self):
         r = self.login(password="wrong")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Invalid username", self.flashes(r))
+        self.assertIn("Invalid email", self.flashes(r))
         r = self.login()
         self.assertEqual(r.status_code, 302)
         with self.c.session_transaction() as s:

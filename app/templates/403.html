@@ -1,1 +1,9 @@
-{% extends 'base.html' %}{% block title %}Not allowed{% endblock %}{% block content %}<div class="card"><h1>No access</h1><p>Your role cannot open this page. Use the menu.</p></div>{% endblock %}
+{% extends 'base.html' %}{% block title %}Not allowed{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>No access</h1>
+  <p>{{ e.description or "Your role cannot open this page." }}</p>
+  <p class="muted">You are signed in as <strong>{{ role_label }}</strong>. Use the menu for the pages your account can open, or log in with the right account.</p>
+  <a class="btn" href="{{ url_for('dashboard.index') }}">Back to dashboard</a>
+</div>
+{% endblock %}

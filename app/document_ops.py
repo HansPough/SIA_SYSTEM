@@ -426,8 +426,7 @@ def _load_ts(doc_id, user):
         notes=[ts.get("remarks"),
                ("The driver could not sign on screen. Released with this reason: %s" % ts["driver_paper_reason"])
                if ts.get("driver_paper_reason") else None],
-        prepared=[("Prepared by", ts["prepared_by_name"]),
-                  ("Loaded and checked by", ts.get("loaded_by_name"))])
+        prepared=[("Loaded and checked by", ts.get("loaded_by_name"))])
 
 
 def _load_ar(doc_id, user):

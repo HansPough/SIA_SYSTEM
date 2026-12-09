@@ -221,10 +221,7 @@ def run(app):
     people = {u: Actor(app, u) for u in DEMO_USERS}
     owner, whmgr, whstaff, shopmgr, shopstaff = (people[u] for u in DEMO_USERS)
 
-    # --- signatures: managers draw theirs once, so every PDF shows a real signature ---
-    for seed, who in enumerate((owner, whmgr, shopmgr), start=1):
-        who.post("/signature", {"action": "save", "signature_data": make_signature(seed)}, "save signature")
-
+    # --- no signatures are pre-created: each person stores their own under My signature ---
     # --- pick items ---
     both = [r for r in q("SELECT i.id, i.item_code, i.item_name FROM items i WHERE i.is_active "
                          "AND EXISTS (SELECT 1 FROM item_location_settings s WHERE s.item_id = i.id AND s.location_id = :w) "
@@ -699,12 +696,12 @@ def write_guide(path):
              "so numbers, signatures and audit entries are genuine. Some scenarios stop half-way on purpose: do the next step",
              "yourself. To start over, run the same command again (document numbers are the same each time).", "",
              "## Accounts (password for all: `%s`)" % PASSWORD, "",
-             "| Username | Role | Sees |", "|---|---|---|",
-             "| `owner` | Owner | approvals, documents to sign, everything read-only |",
-             "| `whmgr` | Warehouse manager | RF queue, REF/RFQ/PO, transfers, receiving, master data |",
-             "| `whstaff` | Warehouse staff | loading check, driver signature, receiving goods |",
-             "| `shopmgr` | Shop manager | low-stock alerts, RF, incoming deliveries, adjustments, voids |",
-             "| `shopstaff` | Shop staff | sales and stock adjustments |", ""]
+             "| Email (login) | Role | Sees |", "|---|---|---|",
+             "| `hans@gmail.com` | Owner | approvals, documents to sign, everything read-only |",
+             "| `mark@gmail.com` | Warehouse manager | RF queue, REF/RFQ/PO, transfers, receiving, master data |",
+             "| `louie@gmail.com` | Warehouse staff | loading check, driver signature, receiving goods |",
+             "| `shann@gmail.com` | Shop manager | low-stock alerts, RF, incoming deliveries, adjustments, voids |",
+             "| `francis@gmail.com` | Shop staff | sales and stock adjustments |", ""]
     for area in order:
         lines += ["## " + area, "", "| What it is | Document | Log in as | Try this |", "|---|---|---|---|"]
         for g in groups[area]:

@@ -55,6 +55,7 @@ SLOTS = {
          "mode": "action"},
     ],
     "TS": [
+        {"key": "prepared_by", "label": "Prepared by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},
         {"key": "released_by", "label": "Released by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},
         {"key": "driver", "label": "Driver", "roles": ("warehouse_staff", "warehouse_manager"), "mode": "captured"},
         {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager", "shop_staff"),

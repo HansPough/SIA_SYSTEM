@@ -55,7 +55,7 @@ python scripts/seed_scenarios.py --reset --yes
 python run.py     # http://127.0.0.1:5000
 ```
 
-Demo accounts: `owner`, `whmgr`, `whstaff`, `shopmgr`, `shopstaff`, password `changeme`.
+Demo accounts (log in with the email): `hans@gmail.com`, `mark@gmail.com`, `louie@gmail.com`, `shann@gmail.com`, `francis@gmail.com` — password `changeme`.
 The scenario guide is written to `instance/scenario_guide.md`.
 
 ## Run it (Windows PowerShell)
@@ -96,8 +96,8 @@ Get-ChildItem database\migrations\*.sql | Sort-Object Name | ForEach-Object {
 python scripts/backfill_shop_variances.py   # once, to return old shop shortfalls to warehouse stock
 ```
 
-Log in at `/login` with a real account. The demo accounts are `owner`, `whmgr`, `whstaff`, `shopmgr` and
-`shopstaff`; all use the password `changeme`. The "Preview as another role" menu is a development shortcut. It is **off** in the shipped
+Log in at `/login` with an email and password. The demo accounts are `hans@gmail.com`,
+`mark@gmail.com`, `louie@gmail.com`, `shann@gmail.com` and `francis@gmail.com`; all use `changeme`. The "Preview as another role" menu is a development shortcut. It is **off** in the shipped
 `.env` (`DEV_LOGIN=0`); set `DEV_LOGIN=1` only on a local demo machine, never on a deployed site.
 
 The owner can add users and shops/warehouses under **Users** and **Locations**. Every RF, REF, PO, TS, AR, RM

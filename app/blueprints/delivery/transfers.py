@@ -36,6 +36,7 @@ def transfer_new():
         try:
             notes = dict(zip(request.form.getlist("rf_item_id[]"), request.form.getlist("dispatch_note[]")))
             ts_id, ts_no = dop.create_transfer(user, request.form.get("rf_id"), notes)
+            docs.sign_on_action(user, "TS", ts_id, "prepared_by")
             assigned = bool(request.form.get("driver_id") or request.form.get("vehicle_id"))
             if assigned:        # one step: prepare and assign the driver and vehicle together
                 dop.assign_transfer(user, ts_id, request.form.get("driver_id"),

@@ -247,8 +247,8 @@ def create_app():
         return render_template("400.html"), 400
 
     @app.errorhandler(403)
-    def forbidden(_e):
-        return render_template("403.html"), 403
+    def forbidden(e):
+        return render_template("403.html", e=e), 403
 
     @app.errorhandler(404)
     def not_found(_e):

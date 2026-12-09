@@ -48,7 +48,7 @@ class AccountTests(Base):
         self.assertIn("Password changed.", r.get_data(as_text=True))
         self.c.get("/logout")
         bad = self.c.post("/login", data={"username": "whmgr", "password": "old-password-1"})
-        self.assertIn("Invalid username or password", bad.get_data(as_text=True))
+        self.assertIn("Invalid email or password", bad.get_data(as_text=True))
         good = self.c.post("/login", data={"username": "whmgr", "password": "new-password-2"})
         self.assertEqual(good.status_code, 302)
 

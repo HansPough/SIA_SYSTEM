@@ -271,7 +271,7 @@ class DocumentTests(Base):
         r = self.c.post("/delivery/transfers/1/release", data={}, follow_redirects=True)
         self.assertIn("The driver has not signed yet", r.get_data(as_text=True))
         self.assertEqual(self.be.one("SELECT status FROM transfer_slips")["status"], "loaded")
-        self.assertEqual([x for x in self.sigs("TS")], [])               # nothing signed either
+        self.assertEqual([x["slot"] for x in self.sigs("TS")], ["prepared_by"])  # only the preparer
 
     def test_manager_can_release_with_a_written_reason_and_it_is_kept(self):
         self.prepare(); self.assign(); self.load()
