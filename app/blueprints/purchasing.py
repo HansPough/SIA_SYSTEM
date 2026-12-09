@@ -262,7 +262,7 @@ def rfq_new(ref_id):
         try:
             rfq_no, n, rfq_id = pur.create_rfq(user, ref_id, request.form.getlist("supplier_ids[]"),
                                                request.form.get("reply_deadline"), request.form.get("terms"),
-                                               request.form.get("vat_mode"), request.form.get("ewt_rate"))
+                                               request.form.get("price_basis"))
             docs.sign_on_action(user, "RFQ", rfq_id, "prepared_by")     # signed in the same save
             inv.commit()
         except InventoryError as e:
@@ -284,7 +284,24 @@ def rfq_detail(ref_id, rfq_id):
     if rfq is None or rfq["ref_id"] != ref_id:
         return render_template("404.html"), 404
     return render_template("purchasing/rfq_detail.html", rfq=rfq,
+                           flow=pur.rfq_flow(rfq, user["role"]),
                            supplier_id=request.args.get("supplier", type=int))
+
+
+@bp.route("/ref/<int:ref_id>/rfq/<int:rfq_id>/close", methods=["POST"])
+@roles_required("warehouse_manager")
+def rfq_close(ref_id, rfq_id):
+    """End the reply period so the owner can choose from the quotations received."""
+    user = current_user()
+    try:
+        rfq_no = pur.close_rfq(user, ref_id, rfq_id)
+        inv.commit()
+    except InventoryError as e:
+        inv.rollback()
+        flash(str(e), "error")
+    else:
+        flash("%s: replies are closed." % rfq_no, "success")
+    return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=rfq_id))
 
 
 @bp.route("/ref/<int:ref_id>/quotation/new", methods=["GET", "POST"])
@@ -302,16 +319,14 @@ def quotation_new(ref_id):
     if request.method == "POST":
         try:
             lines = _lines("ref_item_id[]", "qty_offered[]", "unit_price[]", "lead_time_days[]")
-            not_offered = set(request.form.getlist("not_offered[]"))
-            lines = [(rid, "0" if str(rid) in not_offered else qty, price, lead)
-                     for rid, qty, price, lead in lines]
             qid, supplier_name = pur.save_quotation(
                 user, ref_id, request.form.get("supplier_id"), request.form.get("quotation_ref"),
                 request.form.get("quotation_date"), request.form.get("valid_until"),
                 request.form.get("notes"),
                 lines,
                 rfq_id=request.form.get("rfq_id"),
-                decline=request.form.get("action") == "decline")
+                decline=request.form.get("action") == "decline",
+                vat_mode=request.form.get("vat_mode"))
             inv.commit()
         except InventoryError as e:
             inv.rollback()
@@ -340,7 +355,7 @@ def ref_compare(ref_id):
                 if k.startswith("choice_"):
                     rid = int(k[len("choice_"):])
                     choices[rid] = (request.form.get(k), request.form.get("qty_%d" % rid))
-            _ref_no, made = pur.choose_suppliers(user, ref_id, choices)
+            _ref_no, made = pur.choose_suppliers(user, ref_id, choices, request.form.get("expected_date"))
             docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
             for _name, _po_no, po_id in made:
                 docs.sign_on_action(user, "PO", po_id, "approved_by")

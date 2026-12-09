@@ -12,8 +12,8 @@ BEGIN;
 
 -- Locations -----------------------------------------------------------------
 INSERT INTO locations (code, name, loc_type, address, is_active)
-VALUES ('WH', 'Main Warehouse', 'warehouse', '3T Compound, Batangas', TRUE),
-       ('SHOP', 'Main Shop', 'shop', '3T Store, Batangas', TRUE)
+VALUES ('WH', '3T Tire Supply Warehouse', 'warehouse', '5R2X+P8H, Valconcha, Ozamiz City, Misamis Occidental', TRUE),
+       ('SHOP', '3T Tire Supply Shop', 'shop', 'Don Anselmo Bernad Ave., Ozamiz City, 7200 Misamis Occidental', TRUE)
 ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, loc_type = EXCLUDED.loc_type,
     address = EXCLUDED.address, is_active = TRUE;
 
@@ -50,12 +50,12 @@ VALUES
  ('TIR-0008', 'ANSU 265/70R19.5 18PR BY616',       'ANSU',  'BY616', '265/70R19.5','18PR', 'Mixed',     'tire', 'pc', TRUE),
  ('TIR-0009', 'ANSU 275/70R22.5 18PR BY518 RIB',   'ANSU',  'BY518', '275/70R22.5','18PR', 'Rib',       'tire', 'pc', TRUE),
  ('TIR-0010', 'ANSU 315/80R22.5 20PR BYD68 AT',    'ANSU',  'BYD68', '315/80R22.5','20PR', 'All-Terrain','tire','pc', TRUE),
- ('TUB-0001', 'BAYI TUBES 10.00R20',               'BAYI',  NULL,    '10.00R20',  NULL,   'N/A',       'tube', 'pc', TRUE),
- ('TUB-0002', 'CEAT TUBES 7.00-15',                'CEAT',  NULL,    '7.00-15',   NULL,   'N/A',       'tube', 'pc', TRUE),
- ('TUB-0003', 'CEAT TUBES 12.4-24',                'CEAT',  NULL,    '12.4-24',   NULL,   'N/A',       'tube', 'pc', TRUE),
- ('FLP-0001', 'AAA FLAPS 700-12',                  'AAA',   NULL,    '700-12',    NULL,   'N/A',       'flap', 'pc', TRUE),
- ('FLP-0002', 'ARMOUR FLAPS 17.5-25',              'ARMOUR',NULL,    '17.5-25',   NULL,   'N/A',       'flap', 'pc', TRUE),
- ('FLP-0003', 'ARMOUR FLAPS 23.5-25',              'ARMOUR',NULL,    '23.5-25',   NULL,   'N/A',       'flap', 'pc', TRUE)
+ ('TUB-0001', 'BAYI TUBES 10.00R20',               'BAYI',  'Tube',  '10.00R20',  'N/A',  'N/A',       'tube', 'pc', TRUE),
+ ('TUB-0002', 'CEAT TUBES 7.00-15',                'CEAT',  'Tube',  '7.00-15',   'N/A',  'N/A',       'tube', 'pc', TRUE),
+ ('TUB-0003', 'CEAT TUBES 12.4-24',                'CEAT',  'Tube',  '12.4-24',   'N/A',  'N/A',       'tube', 'pc', TRUE),
+ ('FLP-0001', 'AAA FLAPS 700-12',                  'AAA',   'Flap',  '700-12',    'N/A',  'N/A',       'flap', 'pc', TRUE),
+ ('FLP-0002', 'ARMOUR FLAPS 17.5-25',              'ARMOUR','Flap',  '17.5-25',   'N/A',  'N/A',       'flap', 'pc', TRUE),
+ ('FLP-0003', 'ARMOUR FLAPS 23.5-25',              'ARMOUR','Flap',  '23.5-25',   'N/A',  'N/A',       'flap', 'pc', TRUE)
 ON CONFLICT (item_code) DO UPDATE SET item_name = EXCLUDED.item_name, brand = EXCLUDED.brand,
     model = EXCLUDED.model, size = EXCLUDED.size, ply_rating = EXCLUDED.ply_rating,
     pattern = EXCLUDED.pattern, category = EXCLUDED.category, unit = EXCLUDED.unit, is_active = TRUE;
@@ -100,7 +100,7 @@ ON CONFLICT (item_id, location_id) DO UPDATE SET rop = EXCLUDED.rop, max_level =
 INSERT INTO suppliers (supplier_name, contact_person, email, phone, address, is_regular, is_active)
 VALUES
  ('Northern Tire Trading', 'Ana Cruz', 'ana@northerntire.example', '0917 555 0101',
-  'Batangas City', TRUE, TRUE),
+  'Ozamiz City', TRUE, TRUE),
  ('Metro Rubber Supply', 'Ben Santos', 'ben@metrorubber.example', '0918 555 0102',
   'Quezon City', TRUE, TRUE),
  ('Highland Wheels Corp', 'Carla Reyes', 'carla@highlandwheels.example', '0919 555 0103',

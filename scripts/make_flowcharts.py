@@ -12,8 +12,8 @@ OUT = ROOT / "docs" / "flows" / "sia_flowcharts.drawio"
 
 PAGE_W, PAGE_H = 1100, 850
 MARGIN = 50
-TITLE_Y = 28
-NOTE_Y = 782
+TITLE_Y = 50
+NOTE_Y = 770
 
 # ---------------------------------------------------------------- pages ----
 # node: (type, x, y, w, h, role, title, status)
@@ -22,21 +22,21 @@ NOTE_Y = 782
 PAGES = [
     {
         "num": "1", "title": "Requisition", "fill": "fff2cc", "stroke": "d6b656",
-        "legend": "Rectangle = step \u00b7 Diamond = decision \u00b7 Pill = start or end \u00b7 grey line = who does it",
-        "note": "The RF queue and reservations are Inventory screens (page 2); the transfer that moves the stock is Delivery (page 4). "
-                "A cancel releases every reservation. RF draft is private to the shop.",
+        "legend": "Step \u00b7 Decision \u00b7 Start / end \u00b7 grey text = who does it",
+        "note": "RF queue and reservations are Inventory (page 2); the transfer is Delivery (page 4). A cancel releases reservations. "
+                "The alert stays until stock recovers or it is dismissed \u2014 creating the RF does not close it.",
         "nodes": [
-            ("step", 90, 64, 210, 64, "Inventory (automatic)", "Low-stock alert", "active"),
-            ("step", 90, 168, 210, 64, "Shop manager", "Create RF from alert", "draft"),
-            ("step", 90, 272, 210, 64, "Shop manager", "Sign & submit RF", "open"),
-            ("decision", 90, 376, 210, 86, "Warehouse manager (RF queue)", "Enough stock?", ""),
-            ("step", 360, 388, 230, 64, "Warehouse manager", "Reserve stock", "reservation"),
-            ("step", 360, 492, 230, 64, "Warehouse manager", "Prepare transfer slip", "see page 4"),
-            ("pill", 360, 596, 230, 44, "", "RF partially delivered / closed", ""),
-            ("step", 90, 500, 210, 72, "Warehouse manager", "Reserve available only; line flagged", "shortage"),
-            ("step", 90, 612, 210, 64, "Purchasing (page 3)", "Restock alert", "active"),
-            ("step", 690, 64, 240, 64, "Shop manager", "Dismiss alert (reason)", "dismissed"),
-            ("step", 690, 272, 240, 64, "Shop manager", "Cancel RF (reason)", "cancelled"),
+            ("step", 90, 84, 210, 64, "Inventory (automatic)", "Low-stock alert", "active"),
+            ("step", 90, 188, 210, 64, "Shop manager", "Create RF from alert", "draft"),
+            ("step", 90, 292, 210, 64, "Shop manager", "Sign & submit RF", "open"),
+            ("decision", 90, 396, 210, 86, "Warehouse manager (RF queue)", "Enough stock?", ""),
+            ("step", 360, 408, 230, 64, "Warehouse manager", "Reserve stock", "reservation"),
+            ("step", 360, 512, 230, 64, "Warehouse manager", "Prepare transfer slip", "see page 4"),
+            ("pill", 360, 608, 230, 52, "", "RF: partially delivered \u2192 closed", "as deliveries arrive"),
+            ("step", 90, 520, 210, 72, "Warehouse manager", "Reserve what is available", "shortage"),
+            ("step", 90, 632, 210, 64, "Purchasing (page 3)", "Restock alert", "active"),
+            ("step", 690, 84, 240, 64, "Shop manager", "Dismiss alert (reason)", "dismissed"),
+            ("step", 690, 292, 240, 64, "Shop manager", "Cancel RF (reason)", "cancelled"),
         ],
         "edges": [
             ("n0", "n1", ""), ("n1", "n2", ""), ("n2", "n3", ""),
@@ -47,35 +47,35 @@ PAGES = [
     },
     {
         "num": "2", "title": "Inventory", "fill": "d5e8d4", "stroke": "82b366",
-        "legend": "Rows: adjustments \u00b7 sales and voids \u00b7 ROP alerts \u00b7 RF queue reservation",
-        "note": "Every movement writes a stock_ledger row. A manager's own count/adjustment is approved immediately; "
-                "a staff one waits for review and its raiser may cancel it. Alerts are raised and cleared automatically "
-                "when stock moves; dismissal needs a reason.",
+        "legend": "Rows: adjustments \u00b7 sales / voids \u00b7 ROP alerts \u00b7 RF queue",
+        "note": "Every movement writes a ledger row. A manager's own adjustment is approved at once; a staff one needs review. "
+                "Alerts clear automatically when stock recovers; dismissal needs a reason. The shop alert is not closed by creating the RF; "
+                "restock items drop off when the REF is submitted.",
         "nodes": [
-            ("step", 60, 80, 175, 58, "Staff / manager", "Stock count or adjustment", "new"),
-            ("step", 250, 80, 175, 58, "Staff", "Adjustment raised", "pending"),
-            ("decision", 440, 70, 180, 82, "Manager / owner", "Approve?", ""),
-            ("step", 650, 80, 180, 58, "Manager / owner", "Approved: stock updated", "approved"),
-            ("step", 650, 172, 180, 58, "", "Rejected", "rejected"),
+            ("step", 60, 88, 175, 58, "Staff / manager", "Stock count or adjustment", "new"),
+            ("step", 250, 88, 175, 58, "Staff", "Adjustment raised", "pending"),
+            ("decision", 440, 78, 180, 82, "Manager / owner", "Approve?", ""),
+            ("step", 650, 88, 180, 58, "Manager / owner", "Approved: stock updated", "approved"),
+            ("step", 650, 180, 180, 58, "", "Rejected", "rejected"),
 
-            ("step", 60, 268, 175, 58, "Shop staff / manager", "Sale (issue)", "posted"),
-            ("step", 250, 268, 175, 58, "", "Void requested", "void_requested"),
-            ("decision", 440, 258, 180, 82, "Shop manager / owner", "Approve void?", ""),
-            ("step", 650, 268, 180, 58, "Manager / owner", "Voided: stock restored", "voided"),
-            ("step", 650, 360, 180, 58, "", "Stays posted", "posted"),
+            ("step", 60, 276, 175, 58, "Shop staff / manager", "Sale (issue)", "posted"),
+            ("step", 250, 276, 175, 58, "", "Void requested", "void_requested"),
+            ("decision", 440, 266, 180, 82, "Shop manager / owner", "Approve void?", ""),
+            ("step", 650, 276, 180, 58, "Manager / owner", "Voided: stock restored", "voided"),
+            ("step", 650, 368, 180, 58, "", "Stays posted", "posted"),
 
-            ("step", 60, 456, 175, 58, "Owner", "ROP / max levels set", ""),
-            ("step", 250, 456, 175, 58, "Inventory (automatic)", "Available \u2264 ROP", "below_rop"),
-            ("step", 440, 456, 175, 58, "", "Alert raised", "low stock / restock"),
-            ("decision", 650, 446, 180, 82, "Automatic", "Recovered?", ""),
-            ("step", 840, 456, 170, 58, "", "Completed", "completed"),
-            ("step", 840, 548, 170, 58, "Shop mgr / wh mgr", "Dismissed (reason)", "reason required"),
+            ("step", 60, 464, 175, 58, "Owner", "ROP / max levels set", ""),
+            ("step", 250, 464, 175, 58, "Inventory (automatic)", "Available \u2264 ROP", "below_rop"),
+            ("step", 440, 464, 175, 58, "", "Alert raised", "low stock / restock"),
+            ("decision", 650, 454, 180, 82, "Automatic", "Recovered?", ""),
+            ("step", 840, 464, 170, 58, "", "Completed", "completed"),
+            ("step", 840, 556, 170, 58, "Shop mgr / wh mgr", "Dismissed (reason)", "reason required"),
 
-            ("step", 60, 644, 175, 58, "Shop manager", "Open RF (page 1)", "open"),
-            ("step", 250, 644, 175, 58, "Warehouse manager", "Reserve stock", "reservation"),
-            ("step", 440, 644, 175, 58, "Warehouse manager", "Prepare TS (page 4)", "draft"),
-            ("step", 650, 644, 175, 58, "Warehouse staff", "Load, driver signs", "loaded"),
-            ("step", 840, 644, 170, 58, "Warehouse manager", "Release: stock out", "in_transit"),
+            ("step", 60, 652, 175, 58, "Shop manager", "Open RF (page 1)", "open"),
+            ("step", 250, 652, 175, 58, "Warehouse manager", "Reserve stock", "reservation"),
+            ("step", 440, 652, 175, 58, "Warehouse manager", "Prepare TS (page 4)", "draft"),
+            ("step", 650, 652, 175, 58, "Warehouse staff", "Load, driver signs", "loaded"),
+            ("step", 840, 652, 170, 58, "Warehouse manager", "Release: stock out", "in_transit"),
         ],
         "edges": [
             ("n0", "n1", ""), ("n1", "n2", ""), ("n2", "n3", "Yes"), ("n2", "n4", "No"),
@@ -87,22 +87,22 @@ PAGES = [
     },
     {
         "num": "3", "title": "Purchasing", "fill": "e1d5e7", "stroke": "9673a6",
-        "legend": "RFQ and quotation steps can be skipped only for a regular supplier with an agreed price",
-        "note": "The owner sees suppliers as A, B, C while choosing. A declined supplier counts as a reply; a later quotation replaces the decline. "
-                "The warehouse manager of that warehouse sends the PO.",
+        "legend": "A regular supplier's agreed price can skip the RFQ",
+        "note": "The owner sees suppliers as A, B, C. Restock items drop off the alert when the REF is submitted. "
+                "A decline counts as a reply; a later quotation replaces it. Sends are recorded in the system; email happens outside it.",
         "nodes": [
-            ("step", 120, 64, 320, 54, "Warehouse manager", "Restock alert (shortage / below ROP)", "active"),
-            ("step", 120, 140, 320, 54, "Warehouse manager", "Create REF", "draft"),
-            ("step", 120, 216, 320, 54, "Warehouse manager", "Sign & submit REF", "pending_owner"),
-            ("decision", 120, 292, 320, 84, "Owner", "Approve the REF?", ""),
-            ("step", 120, 398, 320, 54, "Warehouse manager", "Ready for RFQ: create & send RFQ", "submitted / rfq_sent"),
-            ("step", 120, 474, 320, 54, "Warehouse manager", "Record replies (quotation / declined)", ""),
-            ("step", 120, 550, 320, 54, "Owner (names masked)", "Choose supplier \u2192 draft PO", "draft"),
-            ("step", 120, 626, 320, 54, "Warehouse manager", "Sign & send PO", "sent"),
-            ("pill", 120, 706, 320, 44, "Delivery (page 4)", "Receive goods \u2192 PO received / REF closed", ""),
-            ("step", 520, 302, 240, 64, "Owner", "REF cancelled", "cancelled"),
-            ("note", 520, 474, 260, 64, "", "Regular supplier: an agreed price can skip the RFQ", ""),
-            ("note", 520, 560, 260, 64, "", "Decline counts as a reply; a later quotation replaces it", ""),
+            ("step", 120, 78, 320, 54, "Warehouse (automatic)", "Restock alert", "shortage / below ROP"),
+            ("step", 120, 154, 320, 54, "Warehouse manager", "Create REF", "draft"),
+            ("step", 120, 230, 320, 54, "Warehouse manager", "Sign & submit REF", "pending_owner"),
+            ("decision", 120, 306, 320, 84, "Owner", "Approve the REF?", ""),
+            ("step", 120, 412, 320, 54, "Warehouse manager", "Create & send RFQ", "submitted / rfq_sent"),
+            ("step", 120, 488, 320, 54, "Warehouse manager", "Record replies", "quotation / declined"),
+            ("step", 120, 564, 320, 54, "Owner (names masked)", "Choose supplier", "one draft PO per supplier"),
+            ("step", 120, 640, 320, 54, "Warehouse manager", "Sign & send PO", "sent"),
+            ("pill", 120, 720, 320, 48, "Delivery (page 4)", "Receive goods \u2192 PO received / REF closed", ""),
+            ("step", 520, 316, 240, 64, "Owner", "REF cancelled", "cancelled"),
+            ("note", 520, 488, 260, 64, "", "Regular supplier: an agreed price can skip the RFQ", ""),
+            ("note", 520, 574, 260, 64, "", "Decline counts as a reply; a later quotation replaces it", ""),
         ],
         "edges": [
             ("n0", "n1", ""), ("n1", "n2", ""), ("n2", "n3", ""),
@@ -112,28 +112,28 @@ PAGES = [
     },
     {
         "num": "4", "title": "Delivery", "fill": "ffe6cc", "stroke": "d79b00",
-        "legend": "Top lane: warehouse \u2192 shop transfer slip (TS) and acknowledgment receipt (AR)",
-        "note": "A variance returns the short/rejected units to warehouse stock and reopens the RF line. Cancel TS is allowed in draft, assigned or loaded. "
-                "Release needs the driver's signature on screen, or a written paper reason.",
+        "legend": "Top: warehouse \u2192 shop (TS, AR) \u00b7 Bottom: supplier \u2192 warehouse (RM, DR)",
+        "note": "The warehouse manager signs the RM 'checked by'; rejects open a DR automatically. Rejected units return to warehouse stock and the RF line reopens. "
+                "Release needs the driver's signature (or a written paper reason). Cancel TS: draft, assigned or loaded.",
         "nodes": [
-            ("step", 60, 96, 145, 64, "Warehouse manager", "Prepare TS", "draft"),
-            ("step", 223, 96, 145, 64, "Warehouse manager", "Assign driver / vehicle", "assigned"),
-            ("step", 386, 96, 145, 64, "Warehouse staff", "Loading check", "loaded"),
-            ("step", 549, 96, 145, 64, "Driver (staff screen)", "Driver signs", ""),
-            ("step", 712, 96, 145, 64, "Warehouse manager", "Release: stock out", "in_transit"),
-            ("step", 875, 96, 175, 64, "Shop manager / staff", "Sign AR: stock in", "partially delivered / closed"),
-            ("step", 875, 220, 175, 72, "Shop manager", "Short / rejected", "back to warehouse; RF line reopens"),
-            ("step", 660, 220, 190, 64, "", "Later TS fills the balance", "resolved"),
-            ("step", 386, 220, 145, 64, "Warehouse manager", "Cancel TS (reason)", "cancelled"),
+            ("step", 60, 110, 145, 64, "Warehouse manager", "Prepare TS", "draft"),
+            ("step", 223, 110, 145, 64, "Warehouse manager", "Assign driver / vehicle", "assigned"),
+            ("step", 386, 110, 145, 64, "Warehouse staff", "Loading check", "loaded"),
+            ("step", 549, 110, 145, 64, "Driver (staff screen)", "Driver signs", ""),
+            ("step", 712, 110, 145, 64, "Warehouse manager", "Release: stock out", "in_transit"),
+            ("step", 875, 110, 175, 64, "Shop manager / staff", "Sign AR: stock in", "partially delivered / closed"),
+            ("step", 875, 236, 175, 72, "Shop manager / staff", "Short / rejected", "back to warehouse; RF line reopens"),
+            ("step", 660, 236, 190, 64, "", "Later TS fills balance", "resolved"),
+            ("step", 386, 236, 145, 64, "Warehouse manager", "Cancel TS (reason)", "cancelled"),
 
             ("step", 60, 432, 160, 58, "Purchasing (page 3)", "PO sent", "sent"),
-            ("step", 240, 432, 160, 58, "Warehouse staff", "Receiving check (RM)", ""),
+            ("step", 240, 432, 160, 58, "Warehouse staff / manager", "Receiving check (RM)", ""),
             ("step", 420, 432, 160, 58, "Warehouse", "Accepted stock in", "supplier_receipt"),
             ("decision", 600, 420, 180, 82, "Warehouse", "Short / rejected?", ""),
-            ("step", 800, 432, 190, 58, "Warehouse manager", "Discrepancy report (DR)", "open"),
-            ("step", 800, 524, 190, 58, "", "Later RM fills the units", "resolved"),
+            ("step", 800, 432, 190, 58, "System (automatic)", "Discrepancy report (DR)", "open"),
+            ("step", 800, 524, 190, 58, "", "Later RM fills balance", "resolved"),
             ("pill", 600, 524, 180, 44, "", "No discrepancy", ""),
-            ("label", 60, 56, 340, 20, "", "Warehouse \u2192 shop (transfer slip, then AR)", ""),
+            ("label", 60, 80, 340, 20, "", "Warehouse \u2192 shop (transfer slip, then AR)", ""),
             ("label", 60, 396, 340, 20, "", "Supplier \u2192 warehouse (receiving)", ""),
         ],
         "edges": [

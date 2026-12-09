@@ -77,7 +77,7 @@
 </div></td>
 <td>{% if po %}<a href="{{ url_for('purchasing.po_detail', po_id=po.id) }}">{{ po.po_no }}</a>
   &mdash; {{ po.status|po_status }}, {{ (po.total_amount if po.total_amount else po.lines_total)|money }}
-  {% if po.status == 'draft' and current_role == 'owner' %}
+  {% if po.status == 'draft' and current_role == 'warehouse_manager' %}
   <a class="btn small primary" href="{{ url_for('purchasing.po_detail', po_id=po.id) }}">Send PO</a>
   {% endif %}{% else %}–{% endif %}</td></tr>
 {% endfor %}
@@ -105,8 +105,14 @@
   {% if wm and open_stage and ref.rfq and ref.has_open %}
   <a class="btn secondary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">Ask more suppliers</a>
   {% endif %}
-  {% if wm and open_stage and ref.rfq %}
+  {% if wm and open_stage and ref.rfq and not ref.rfq.replies_closed %}
   <a class="btn secondary" href="{{ url_for('purchasing.quotation_new', ref_id=ref.id) }}">Record quotation</a>
+  {% endif %}
+  {% if wm and open_stage and ref.rfq and ref.rfq.status == 'sent' and not ref.rfq.replies_closed %}
+  <form method="post" action="{{ url_for('purchasing.rfq_close', ref_id=ref.id, rfq_id=ref.rfq.id) }}"
+        onsubmit="return confirm('Close replies? Suppliers can no longer reply to this RFQ.')">
+    <button type="submit" class="btn secondary">Close replies</button>
+  </form>
   {% endif %}
   {% if wm and ref.status == 'submitted' and not ref.rfq %}
   <a class="btn primary" href="{{ url_for('purchasing.rfq_new', ref_id=ref.id) }}">Create RFQ</a>

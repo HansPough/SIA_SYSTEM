@@ -98,9 +98,9 @@
 {% if appr.batch_pending %}
 <div class="card">
 <div class="grid">
-  {{ m.field('Expected delivery', 'expected_date', 'date',
+  {{ m.field('Due date', 'expected_date', 'date',
              value=f.get('expected_date', appr.suggested_expected or ''),
-             help='from quotation date + lead time' if appr.suggested_expected else 'used on every PO you approve') }}
+             help='today + supplier lead time' if appr.suggested_expected else 'used on every PO you approve') }}
   {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 {{ m.signing_box() }}

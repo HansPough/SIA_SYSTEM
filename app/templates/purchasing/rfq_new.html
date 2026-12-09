@@ -10,21 +10,15 @@
   {{ m.field('REF no.', 'ref_no', 'text', value=data.ref.ref_no, readonly=True) }}
   {{ m.field('Warehouse', 'warehouse', 'text', value=data.warehouse, readonly=True) }}
   {{ m.field('Reply deadline', 'reply_deadline', 'date', value=f.get('reply_deadline', '')) }}
-  <div class="field span-1"><label for="vat_mode">VAT</label>
-    <select id="vat_mode" name="vat_mode">
-      <option value="standard" {{ 'selected' if f.get('vat_mode', 'standard') == 'standard' }}>VAT 12%</option>
-      <option value="zero_rated" {{ 'selected' if f.get('vat_mode') == 'zero_rated' }}>VAT zero-rated (0%)</option>
-      <option value="exempt" {{ 'selected' if f.get('vat_mode') == 'exempt' }}>VAT-exempt</option>
-      <option value="export" {{ 'selected' if f.get('vat_mode') == 'export' }}>Export (0%)</option>
+  <div class="field span-1"><label for="price_basis">Prices</label>
+    <select id="price_basis" name="price_basis">
+      <option value="exclusive" {{ 'selected' if f.get('price_basis', 'exclusive') == 'exclusive' }}>VAT-exclusive</option>
+      <option value="inclusive" {{ 'selected' if f.get('price_basis') == 'inclusive' }}>VAT-inclusive</option>
     </select>
   </div>
-  <div class="field span-1"><label for="ewt_rate">EWT withheld by buyer</label>
-    <select id="ewt_rate" name="ewt_rate">
-      <option value="0" {{ 'selected' if f.get('ewt_rate', '0') == '0' }}>None</option>
-      <option value="1" {{ 'selected' if f.get('ewt_rate') == '1' }}>1%</option>
-      <option value="2" {{ 'selected' if f.get('ewt_rate') == '2' }}>2%</option>
-    </select>
-  </div>
+</div>
+<div class="grid">
+  {{ m.field('Terms', 'terms', 'textarea', value=f.get('terms', ''), col=2) }}
 </div>
 
 <fieldset class="pick-set" data-pick-set>
@@ -60,6 +54,7 @@
 </tbody>
 </table></div>
 
+{{ m.signing_box() }}
 <div class="actions">
   <span class="spacer"></span>
   <button type="submit" name="action" value="send_rfq_by_email" class="btn primary">Sign &amp; create RFQ</button>

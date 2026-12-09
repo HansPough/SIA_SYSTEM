@@ -66,11 +66,17 @@ def groups(role, counts, url_for):
     return out
 
 
-def attention(role, counts, url_for):
-    """Only the entries with a number, in menu order."""
+def attention(role, counts, url_for, ongoing=(), words=None):
+    """Entries with a number, in menu order, then work already under way that no badge shows."""
+    words = words or {}
     out = []
+    listed = set()
     for label, endpoint in MENU.get(role, []):
         n = int(counts.get(endpoint, 0) or 0)
         if label != "--" and n > 0:
-            out.append({"label": label, "url": url_for(endpoint), "n": n})
+            listed.add(endpoint)
+            out.append({"label": words.get((role, endpoint), label), "url": url_for(endpoint), "n": n})
+    for label, endpoint, n in ongoing:
+        if endpoint not in listed:
+            out.append({"label": label, "url": url_for(endpoint), "n": int(n)})
     return out

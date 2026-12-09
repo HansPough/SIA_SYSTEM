@@ -5,8 +5,6 @@
     {% if d.status and not hide_doc_status %}<div class="doc-status">{{ m.status(d.status) }}</div>{% endif %}
     {% if d.doc_id %}
     <a class="btn small" href="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}" download>Download PDF</a>
-    <button type="button" class="btn small" data-print-doc
-            data-print-pdf="{{ url_for('documents.pdf', doc_type=d.doc_type, doc_id=d.doc_id, supplier=d.get('supplier_id')) }}">Print</button>
     {% endif %}
   </div>
   {% endif %}
@@ -18,13 +16,17 @@
     <div class="doc-id">
       <h2 class="doc-title">{{ d.title }}</h2>
       <div class="doc-no">{{ d.doc_no }}</div>
-      <div class="doc-date">Date: <strong>{{ d.date }}</strong></div>
+      <div class="doc-date">{{ d.get('date_label') or 'Date' }}: <strong>{{ d.date }}</strong></div>
     </div>
   </div>
 
   <div class="doc-parties">
-    <div><span>{{ d.party_from[0] }}</span><strong>{{ d.party_from[1] }}</strong></div>
-    <div><span>{{ d.party_to[0] }}</span><strong>{{ d.party_to[1] }}</strong></div>
+    <div><span>{{ d.party_from[0] }}</span>
+      {% if d.party_from[1] is string %}<strong>{{ d.party_from[1] }}</strong>
+      {% else %}{% for line in d.party_from[1] %}<strong>{{ line }}</strong>{% endfor %}{% endif %}</div>
+    <div><span>{{ d.party_to[0] }}</span>
+      {% if d.party_to[1] is string %}<strong>{{ d.party_to[1] }}</strong>
+      {% else %}{% for line in d.party_to[1] %}<strong>{{ line }}</strong>{% endfor %}{% endif %}</div>
   </div>
 
   {% if d.meta %}
@@ -51,12 +53,32 @@
     {% else %}
     <tr><td colspan="{{ 3 + d.qty_columns|length }}" class="muted">No items.</td></tr>
     {% endfor %}
-    </tbody>
-    {% if d.qty_totals %}
-    <tfoot><tr><td colspan="2" class="num"><strong>Total</strong></td>
+    {% if d.qty_totals and d.lines %}
+    <tr class="total-row"><td colspan="2" class="num"><strong>Total</strong></td>
       {% for key, label in d.qty_columns %}<td class="num"><strong>{{ d.qty_totals[key] if d.qty_totals[key] is not none else '–' }}</strong></td>{% endfor %}
-      <td class="num{% if d.qty_totals.diff is not none and d.qty_totals.diff < 0 %} diff-short{% elif d.qty_totals.diff == 0 %} diff-zero{% endif %}"><strong>{{ d.qty_totals.diff if d.qty_totals.diff is not none else '–' }}</strong></td></tr></tfoot>
+      <td class="num{% if d.qty_totals.diff is not none and d.qty_totals.diff < 0 %} diff-short{% elif d.qty_totals.diff == 0 %} diff-zero{% endif %}"><strong>{{ d.qty_totals.diff if d.qty_totals.diff is not none else '–' }}</strong></td></tr>
     {% endif %}
+    </tbody>
+    {% elif d.columns %}
+    <colgroup>{% for c in d.columns %}<col{% if c.width %} style="width:{{ (c.width / 178 * 100)|round(1) }}%"{% endif %}>{% endfor %}</colgroup>
+    <thead><tr>{% for c in d.columns %}<th class="{{ 'num' if c.num }}">{{ c.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for it in d.lines %}
+    <tr>{% for c in d.columns %}
+      {% set v = it.get(c.key) %}
+      {% if c.name %}<td>{{ it.name }}{% if it.note %}<small class="item-note">{{ it.note }}</small>{% endif %}</td>
+      {% elif v is none %}<td class="num">–</td>
+      {% elif c.money %}<td class="num">{{ v|money }}</td>
+      {% else %}<td class="{{ 'num' if c.num }}">{{ v }}</td>{% endif %}
+    {% endfor %}</tr>
+    {% else %}
+    <tr><td colspan="{{ d.columns|length }}" class="muted">No items.</td></tr>
+    {% endfor %}
+    {% if d.total is not none and d.lines %}
+    <tr class="total-row"><td colspan="{{ d.columns|length - 1 }}" class="num"><strong>{{ d.total_label or 'Total' }}</strong></td>
+      <td class="num"><strong>{{ d.total|money }}</strong></td></tr>
+    {% endif %}
+    </tbody>
     {% else %}
     <colgroup><col style="width:14%"><col><col style="width:10%">
       {% if d.show_prices %}<col style="width:17%"><col style="width:17%">{% endif %}</colgroup>
@@ -69,11 +91,11 @@
     {% else %}
     <tr><td colspan="{{ 5 if d.show_prices else 3 }}" class="muted">No items.</td></tr>
     {% endfor %}
-    </tbody>
-    {% if d.total is not none %}
-    <tfoot><tr><td colspan="{{ 4 if d.show_prices else 2 }}" class="num"><strong>{{ d.total_label or 'Total' }}</strong></td>
-      <td class="num"><strong>{{ d.total|money }}</strong></td></tr></tfoot>
+    {% if d.total is not none and d.lines %}
+    <tr class="total-row"><td colspan="{{ 4 if d.show_prices else 2 }}" class="num"><strong>{{ d.total_label or 'Total' }}</strong></td>
+      <td class="num"><strong>{{ d.total|money }}</strong></td></tr>
     {% endif %}
+    </tbody>
     {% endif %}
   </table></div>
 
@@ -81,15 +103,13 @@
   <div class="doc-tax">
     <div class="doc-tax-facts">
       <div><span>VAT</span><strong>{{ d.tax.vat_label }}</strong></div>
-      <div><span>EWT</span><strong>{% if d.tax.ewt %}{{ d.tax.ewt|int }}%{% else %}None{% endif %}</strong></div>
-      <div><span>Prices</span><strong>VAT-exclusive</strong></div>
+      <div><span>Prices</span><strong>{{ d.tax.basis_label }}</strong></div>
     </div>
     {% if d.tax.subtotal is not none %}
     <table class="doc-totals">
       <tr><td>Subtotal</td><td class="num">{{ d.tax.subtotal|money }}</td></tr>
       <tr><td>VAT ({{ d.tax.rate|int }}%)</td><td class="num">{{ d.tax.vat|money }}</td></tr>
       <tr class="doc-total"><td>Total</td><td class="num">{{ d.tax.total|money }}</td></tr>
-      {% if d.tax.ewt %}<tr class="doc-ewt"><td>EWT withheld ({{ d.tax.ewt|int }}%)</td><td class="num">{{ d.tax.ewt_amount|money }}</td></tr>{% endif %}
     </table>
     {% endif %}
   </div>

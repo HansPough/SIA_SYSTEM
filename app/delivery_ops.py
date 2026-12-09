@@ -167,7 +167,7 @@ def save_vehicle(user, vehicle_id, data):
 def list_transfers(user, status="", q="", page=1):
     where, p = "", {}
     role = user["role"]
-    if role == "shop_manager":
+    if role in ("shop_manager", "shop_staff"):
         where += " AND t.to_location_id = :loc"
         p["loc"] = user["location_id"]
     elif role not in ("owner",):
@@ -221,7 +221,7 @@ def get_transfer(ts_id, user):
         return None
     role = user["role"]
     allowed = (role == "owner"
-               or (role == "shop_manager" and head["to_location_id"] == user["location_id"]
+               or (role in ("shop_manager", "shop_staff") and head["to_location_id"] == user["location_id"]
                    and head["status"] in ("in_transit", "delivered", "delivered_with_variance"))
                or (role in ("warehouse_manager", "warehouse_staff")
                    and head["from_location_id"] == user["location_id"]))
@@ -499,7 +499,7 @@ def list_shop_variances(user, status="", page=1):
 
 def receive_form(ts_id, user):
     ts = get_transfer(ts_id, user)
-    if ts is None or user["role"] != "shop_manager" or ts["status"] != "in_transit":
+    if ts is None or user["role"] not in ("shop_manager", "shop_staff") or ts["status"] != "in_transit":
         return None
     return ts
 
@@ -543,8 +543,8 @@ def receive_delivery(user, ts_id, received_date, remarks, pairs, counted=None):
     earlier variance is marked resolved automatically.
     Returns (ar_no, has_variance, resolved_variance_count).
     """
-    if user["role"] != "shop_manager":
-        raise InventoryError("Only the shop manager signs the acknowledgment receipt.")
+    if user["role"] not in ("shop_manager", "shop_staff"):
+        raise InventoryError("Only the shop manager or shop staff can sign the acknowledgment receipt.")
     ts = get_transfer(ts_id, user)
     if ts is None:
         raise InventoryError("Transfer slip not found for your shop.")

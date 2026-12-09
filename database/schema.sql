@@ -330,10 +330,12 @@ CREATE TABLE rfqs (
     ref_id         INTEGER NOT NULL REFERENCES replenishments(id),
     reply_deadline DATE,
     terms          TEXT,
-    -- How the buyer wants prices quoted (always VAT-exclusive) and what it withholds.
+    -- The buyer asks only for a price basis. vat_mode is kept for older rows; the supplier's
+    -- quotation records the VAT treatment that actually applies.
     vat_mode       VARCHAR(20) NOT NULL DEFAULT 'standard'
                    CHECK (vat_mode IN ('standard', 'zero_rated', 'exempt', 'export')),
-    ewt_rate       NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (ewt_rate >= 0 AND ewt_rate <= 10),
+    price_basis    VARCHAR(10) NOT NULL DEFAULT 'exclusive'
+                   CHECK (price_basis IN ('exclusive', 'inclusive')),
     status         VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'closed')),
     created_by     INTEGER NOT NULL REFERENCES users(id),
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -366,6 +368,9 @@ CREATE TABLE quotations (
     quotation_ref  VARCHAR(50),
     quotation_date DATE NOT NULL DEFAULT CURRENT_DATE,
     valid_until    DATE,
+    -- What the supplier says its prices carry (migration 026).
+    vat_mode       VARCHAR(20) NOT NULL DEFAULT 'standard'
+                   CHECK (vat_mode IN ('standard', 'zero_rated', 'exempt', 'export')),
     total_amount   NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
     notes          TEXT,
     recorded_by    INTEGER NOT NULL REFERENCES users(id),

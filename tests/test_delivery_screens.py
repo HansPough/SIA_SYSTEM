@@ -503,10 +503,38 @@ class ShopReceivingTests(Base):
 
     def test_owner_and_warehouse_cannot_sign_the_ar(self):
         self.chain()
-        for who in ("owner", "whmgr", "shopstaff"):
+        for who in ("owner", "whmgr"):
             self.login(who)
             self.assertEqual(self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(),
                                          data=self.receive_data()).status_code, 403)
+
+    def test_shop_staff_receive_and_sign_the_ar(self):
+        self.chain()
+        self.login("shopstaff")
+        page = self.c.get("/delivery/deliveries").get_data(as_text=True)
+        self.assertIn("RF-2026-9001", page)
+        self.assertIn("Receive", page)
+        r = self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(), data=self.receive_data())
+        self.assertEqual(r.status_code, 302, self.flashes(r))
+        ar = self.be.one("SELECT * FROM acknowledgment_receipts")
+        self.assertEqual(inv.get_balance(A, SHOP)["on_hand"], 5)
+        sig = self.be.one("SELECT signer_name, signer_role FROM document_signatures "
+                          "WHERE doc_type = 'AR' AND slot = 'received_by'")
+        self.assertEqual((sig["signer_name"], sig["signer_role"]), ("shopstaff", "shop_staff"))
+
+    def test_shop_staff_of_another_shop_cannot_receive(self):
+        self.chain()
+        self.be.execute("INSERT INTO locations (code, name, loc_type) VALUES ('SHOP2', 'Shop 2', 'shop')")
+        self.be.execute("INSERT INTO users (username, full_name, role_id, location_id) "
+                        "VALUES ('shopstaff2', 'shopstaff2', (SELECT id FROM roles WHERE code = 'shop_staff'), "
+                        "(SELECT id FROM locations WHERE code = 'SHOP2'))")
+        self.be.commit()
+        other = self.be.one("SELECT id FROM users WHERE username = 'shopstaff2'")["id"]
+        self.c.get("/dev/user/%d" % other)
+        r = self.c.get("/delivery/deliveries/%d/receive" % self.ts_id(), follow_redirects=True)
+        self.assertIn("not in transit to your shop", " ".join(self.flashes(r)))
+        self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(), data=self.receive_data())
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM acknowledgment_receipts")["n"], 0)
 
 
 class SupplierReceivingTests(Base):

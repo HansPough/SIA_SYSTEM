@@ -74,8 +74,7 @@ class DocumentTests(Base):
         self.receive()
         for user, role, dt, slot in (("shopmgr", "shop_manager", "PO", "approved_by"),
                                      ("owner", "owner", "TS", "released_by"),
-                                     ("whstaff", "warehouse_staff", "RM", "checked_by"),
-                                     ("shopstaff", "shop_staff", "AR", "received_by")):
+                                     ("whstaff", "warehouse_staff", "RM", "checked_by")):
             with self.assertRaises(inv.InventoryError, msg=(user, dt, slot)):
                 signing.sign_slot({"id": self.uid[user], "role": role}, dt, 1, slot, "x" * 64)
         self.assertEqual([r["doc_type"] for r in self.sigs()].count("PO"), 0)
@@ -141,11 +140,12 @@ class DocumentTests(Base):
         self.assertNotIn("<h2>Notes</h2>", page)
         self.assertIn("<p>ok</p>", page)
 
-    def test_receipt_totals_foot_the_columns(self):
+    def test_receipt_totals_sit_at_the_end_of_the_items(self):
         self.chain()
         self.receive(qty_b=2, reason="one short")
         page = self.c.get("/documents/AR/1").get_data(as_text=True)
-        footer = page[page.index("<tfoot>"):page.index("</tfoot>")]
+        start = page.index('class="total-row"')
+        footer = page[start:page.index("</tr>", start)]
         self.assertIn("<strong>8</strong>", footer)       # requested 5 + 3
         self.assertIn("<strong>7</strong>", footer)       # received 5 + 2
         self.assertIn("diff-short\"><strong>-1</strong>", footer)
@@ -356,30 +356,67 @@ class DocumentTests(Base):
         self.assertNotIn("Accepted + rejected", page)
         self.assertNotIn("/documents/AR/0.pdf", page)           # the preview has no saved document yet
 
-    # ---- PO: the owner chooses and sends, the warehouse manager receives ----
-    def test_only_the_owner_can_send_a_po(self):
-        from app import purchasing_ops as pur
-        from app import inventory_service as inv
+    # ---- PO: the owner chooses, the warehouse manager sends ----
+    def test_only_the_warehouse_manager_can_send_a_po(self):
         self.chain()
         self.be.execute("UPDATE purchase_orders SET status = 'draft'")
         self.be.commit()
-        for who in ("whmgr", "shopmgr", "whstaff"):
+        for who in ("owner", "shopmgr", "whstaff"):
             self.login(who)
             self.c.post("/purchasing/po/1", data={"action": "mark_sent"}, follow_redirects=True)
             self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "draft", who)
-            page = self.c.get("/purchasing/po/1").get_data(as_text=True) if who != "shopmgr" else ""
+            if who == "shopmgr":
+                continue
+            page = self.c.get("/purchasing/po/1").get_data(as_text=True)
             self.assertNotIn("Sign &amp; send PO", page)
-            self.assertNotIn("Edit PO", page)
-            self.assertNotIn("Cancel PO", page)
-        self.login("owner")
+            if who == "owner":                                 # the owner still edits and cancels a draft
+                self.assertIn("Edit PO", page)
+                self.assertIn("Cancel PO", page)
+            else:
+                self.assertNotIn("Edit PO", page)
+                self.assertNotIn("Cancel PO", page)
+        self.login("whmgr")
         page = self.c.get("/purchasing/po/1").get_data(as_text=True)
         self.assertIn("Sign &amp; send PO", page)
         self.assertIn("Ready to send", page)
+        self.assertNotIn("Edit PO", page)                          # editing stays with the owner
         self.c.post("/purchasing/po/1", data={"action": "mark_sent"})
         self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "sent")
+        page = self.c.get("/purchasing/po/1").get_data(as_text=True)
+        self.assertIn("Receive goods", page)
+
+    def test_a_manager_of_another_warehouse_cannot_send_or_even_open_the_po(self):
+        self.chain()
+        self.be.execute("UPDATE purchase_orders SET status = 'draft'")
+        self.be.execute("INSERT INTO locations (code, name, loc_type) VALUES ('WH2', 'Warehouse 2', 'warehouse')")
+        self.be.execute("INSERT INTO users (username, full_name, role_id, location_id) "
+                        "VALUES ('whmgr2', 'whmgr2', (SELECT id FROM roles WHERE code = 'warehouse_manager'), "
+                        "(SELECT id FROM locations WHERE code = 'WH2'))")
+        self.be.commit()
+        other = self.be.one("SELECT id FROM users WHERE username = 'whmgr2'")["id"]
+        self.c.get("/dev/user/%d" % other)
+        self.assertEqual(self.c.get("/purchasing/po/1").status_code, 404)
+        self.c.post("/purchasing/po/1", data={"action": "mark_sent"})
+        self.assertEqual(self.be.one("SELECT status FROM purchase_orders")["status"], "draft")
+
+    def test_the_po_carries_the_supplier_order_information(self):
+        self.chain()
+        self.be.execute("UPDATE items SET size = '12R22.5', model = 'AL505'")
+        self.be.execute("UPDATE suppliers SET contact_person = 'Ana', phone = '0917', "
+                        "address = '1 Port Road' WHERE id = 1")
+        self.be.execute("UPDATE locations SET address = '2 Depot Ave' WHERE id = 1")
+        self.be.execute("UPDATE purchase_orders SET status = 'draft', expected_date = '2026-12-15', "
+                        "terms = '30 days'")
+        self.be.commit()
         self.login("whmgr")
         page = self.c.get("/purchasing/po/1").get_data(as_text=True)
-        self.assertIn("Receive goods", page)                      # all the manager does with it
+        for text in ("Ship from", "Ship to", "Date issued", "Due date", "Part no.", "Size", "Brand",
+                     "Unit cost", "Total PO amount", "1 Port Road", "2 Depot Ave", "12R22.5", "AL505",
+                     "Approved by (Owner)", "Sent to supplier by (Warehouse)"):
+            self.assertIn(text, page)
+        self.assertNotIn("Deliver to", page)
+        pdf = self.c.get("/documents/PO/1.pdf").get_data()
+        self.assertTrue(pdf.startswith(b"%PDF"))
 
     # ---- warehouse: prepare and assign in one step; load check leads to the driver ----
     def test_prepare_and_assign_in_one_step(self):
@@ -483,11 +520,12 @@ class DocumentTests(Base):
         self.assertLessEqual(img.size[1], 200)
         self.assertLess(img.getchannel("A").getextrema()[0], 10)       # transparent where the paper was
 
-    def test_staff_have_no_signature_page(self):
+    def test_warehouse_staff_have_no_signature_page(self):
         self.login("whstaff")
         self.assertEqual(self.c.get("/signature").status_code, 403)
         self.login("shopstaff")
-        self.assertNotIn("My signature", self.c.get("/").get_data(as_text=True))
+        self.assertEqual(self.c.get("/signature").status_code, 200)
+        self.assertIn("My signature", self.c.get("/").get_data(as_text=True))
 
     def test_company_name_is_spelled_like_the_logo(self):
         self.login("owner")

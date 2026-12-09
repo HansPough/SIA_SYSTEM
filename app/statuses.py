@@ -91,7 +91,7 @@ TONE_CLASSES = {
 # Statuses whose normal capitalisation looks wrong (abbreviations, small words).
 STATUS_LABELS = {
     "rfq_sent": "RFQ sent",
-    "pending_owner": "Waiting for owner",
+    "pending_owner": "Waiting for approval",
     "submitted": "Ready for RFQ",
     "ready_to_send": "Ready to send",
     "ok": "OK",

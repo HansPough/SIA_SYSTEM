@@ -682,6 +682,8 @@ def refresh_alerts(location_id, item_ids):
     Adds items that are now at or below ROP or still owed to an open RF, removes the ones that
     recovered or were fully reserved. Does not commit."""
     low = {r["item_id"] for r in inv.items_below_rop(location_id)}
+    # Never configured (no ROP row) still means the shop needs stock once nothing is available.
+    low |= {r["item_id"] for r in inv.items_out_of_stock_without_rop(location_id)}
     loc = get_location(location_id)
     warehouse = loc is not None and loc["loc_type"] == "warehouse"
     for item_id in set(item_ids):

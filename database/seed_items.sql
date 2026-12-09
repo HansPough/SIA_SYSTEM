@@ -417,5 +417,14 @@ INSERT INTO items (item_code, item_name, brand, model, size, ply_rating, pattern
 INSERT INTO items (item_code, item_name, brand, model, size, ply_rating, pattern, category) VALUES ('OTH-0011', 'WHEEL RIM 17.5-6.0 5 HOLES 146/29', 'WHEEL RIM', '5 HOLES 146/29', '17.5-6.0', NULL, 'N/A', 'other');
 INSERT INTO items (item_code, item_name, brand, model, size, ply_rating, pattern, category) VALUES ('OTH-0012', 'WHEEL RIM 17.5X6.00 5 HOLES', 'WHEEL RIM', '5 HOLES', '17.5X6.00', NULL, 'N/A', 'other');
 INSERT INTO items (item_code, item_name, brand, model, size, ply_rating, pattern, category) VALUES ('OTH-0013', 'WHEEL RIM 75-20 10 HOLES 16MM', 'WHEEL RIM', '10 HOLES 16MM', '7.5-20', NULL, 'N/A', 'other');
+-- Fill the few blanks the name parser leaves behind, so every item shows every column.
+UPDATE items SET model = 'O-Ring', size = '05-2021' WHERE item_code = 'OTH-0001';
+UPDATE items SET model = 'Tube' WHERE category = 'tube' AND (model IS NULL OR btrim(model) = '');
+UPDATE items SET model = 'Flap' WHERE category = 'flap' AND (model IS NULL OR btrim(model) = '');
+UPDATE items SET model = 'FARMAX' WHERE category = 'tire' AND (model IS NULL OR btrim(model) = '')
+    AND item_name ILIKE '%FARMAX%';
+UPDATE items SET model = 'N/A' WHERE model IS NULL OR btrim(model) = '';
+UPDATE items SET size = 'N/A' WHERE size IS NULL OR btrim(size) = '';
+UPDATE items SET ply_rating = 'N/A' WHERE ply_rating IS NULL;
 
 COMMIT;

@@ -52,10 +52,10 @@ python scripts/seed_scenarios.py --reset --yes
 
 | What it is | Document | Log in as | Try this |
 |---|---|---|---|
-| Alert COMPLETED (its RF was delivered) | ALT-0001 | `shopmgr` | Requisition > Low-stock alerts > filter Completed; RF RF-2026-0001, TS TS-2026-0001 |
-| Restock alert COMPLETED (REF made from it) | ALT-0002 | `whmgr` | Purchasing > Restock alerts > filter Completed. The REF REF-2026-0001 is waiting for an RFQ |
+| Alert COMPLETED (its RF was delivered) | ALT-0001 | `shopmgr` | Inventory > Low-stock alerts > filter Completed; RF RF-2026-0001, TS TS-2026-0001 |
+| Restock alert COMPLETED (REF made from it) | ALT-0002 | `whmgr` | Inventory > Restock alerts > filter Completed. The REF REF-2026-0001 is waiting for an RFQ |
 | ACTIVE low-stock alert (2 items) | ALT-0003 | `shopmgr` | Create RF from the alert, or Snooze it and watch the sidebar badge go away |
-| Restock alert SNOOZED for a week | ALT-0004 | `whmgr` | Purchasing > Restock alerts > filter Snoozed > 'Wake now' |
+| Restock alert SNOOZED for a week | ALT-0004 | `whmgr` | Inventory > Restock alerts > filter Snoozed > 'Wake now' |
 
 ## RF
 

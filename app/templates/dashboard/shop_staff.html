@@ -2,8 +2,12 @@
 {% import '_macros.html' as m %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
+{% if no_signature %}
+<div class="flash info">No signature saved yet. <a href="{{ url_for('auth.signature') }}">Add it once</a>.</div>
+{% endif %}
 <div class="page-head"><h1>Dashboard</h1><span class="badge">Shop Staff</span></div>
 <div class="cards">
+  <a class="tile" href="{{ url_for('delivery.delivery_list') }}"><h3>Incoming deliveries</h3><p>{{ dash.incoming_deliveries if dash else 0 }} to receive</p></a>
   <a class="tile" href="{{ url_for('inventory.issue_new') }}"><h3>Record sale</h3><p>Take stock out</p></a>
   <a class="tile" href="{{ url_for('inventory.issue_list') }}"><h3>Sales</h3><p>{{ stats.issues_today if stats else 0 }} today</p></a>
   <a class="tile" href="{{ url_for('inventory.stock_list') }}"><h3>Shop stock</h3><p>Check the shelf</p></a>

@@ -3,16 +3,15 @@
 {% block title %}{{ rfq.rfq_no }}{% endblock %}
 {% block content %}
 {% set wm = current_role == 'warehouse_manager' %}
-{% set can_quote = wm and rfq.is_latest and rfq.ref_status in ['submitted', 'rfq_sent'] %}
+{% set can_quote = wm and rfq.is_latest and rfq.ref_status in ['submitted', 'rfq_sent'] and not rfq.replies_closed %}
+{% set can_close = wm and rfq.is_latest and rfq.status == 'sent' and rfq.ref_status in ['submitted', 'rfq_sent'] and not rfq.replies_closed %}
 <div class="page-head no-print">
   <h1>{{ rfq.rfq_no }}</h1>
+  {% if not rfq.is_latest %}{{ m.status('replaced', label='Replaced') }}{% endif %}
+  {% if rfq.replies_closed %}<span class="badge s-neutral">Replies closed</span>{% endif %}
 </div>
 
-<div class="card flow no-print">
-  <p class="flow-next"><strong>Next:</strong>
-  {% if rfq.suppliers and rfq.n_replied >= rfq.suppliers|length %}All suppliers have replied.
-  {% else %}{{ rfq.n_replied }} of {{ rfq.suppliers|length }} suppliers have replied.{% endif %}</p>
-</div>
+{{ m.stepper(flow) }}
 
 <div class="doc-split">
 <div class="doc-main">
@@ -44,6 +43,15 @@
   <span class="spacer"></span>
   {% if can_quote %}
   <a class="btn primary" href="{{ url_for('purchasing.quotation_new', ref_id=rfq.ref_id) }}">Record a reply</a>
+  {% endif %}
+  {% if can_close %}
+  <form method="post" action="{{ url_for('purchasing.rfq_close', ref_id=rfq.ref_id, rfq_id=rfq.id) }}"
+        onsubmit="return confirm('Close replies? Suppliers can no longer reply to this RFQ.')">
+    <button type="submit" class="btn secondary">Close replies</button>
+  </form>
+  {% endif %}
+  {% if current_role == 'owner' and rfq.replies_closed and rfq.ref_status in ['submitted', 'rfq_sent'] %}
+  <a class="btn primary" href="{{ url_for('purchasing.ref_compare', ref_id=rfq.ref_id) }}">Choose suppliers</a>
   {% endif %}
   <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=rfq.ref_id) }}">Back</a>
 </div>

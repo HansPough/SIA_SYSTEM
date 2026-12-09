@@ -4,7 +4,7 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
                    session, url_for, abort)
 from werkzeug.security import check_password_hash
 
-from ..roles import ROLE_LABELS, roles_required
+from ..roles import ALL_ROLES, ROLE_LABELS, roles_required
 from .. import account_ops
 from .. import inventory_service as inv
 from ..inventory_service import InventoryError
@@ -12,8 +12,7 @@ from .. import signing
 
 bp = Blueprint("auth", __name__)
 
-ALL_ROLES = ("owner", "shop_manager", "shop_staff", "warehouse_manager", "warehouse_staff")
-SIGNING_ROLES = ("owner", "shop_manager", "warehouse_manager")   # staff never sign
+SIGNING_ROLES = signing.SIGNING_ROLES
 SIGNATURE_PREFIX = signing.DATA_PREFIX
 SIGNATURE_MAX_BYTES = 400_000        # size of the base64 text the pad may send
 

@@ -12,7 +12,6 @@ Signature block rules
   * content changed  a visible warning if the document was altered after signing
 """
 import base64
-import binascii
 import io
 import os
 from xml.sax.saxutils import escape
@@ -22,7 +21,6 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
 from reportlab.platypus import (Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
 
@@ -117,7 +115,7 @@ def _header(doc, company, st):
                 "brand", parent=st["base"], fontSize=13, leading=16))]
     right = [Paragraph(_t(doc["title"]), st["right_b"]),
              Paragraph(_t(doc["doc_no"]), ParagraphStyle("no", parent=st["right_b"], fontSize=12, leading=15)),
-             Paragraph("Date: %s" % _t(doc["date"]), st["right"])]
+             Paragraph("%s: %s" % (_t(doc.get("date_label") or "Date"), _t(doc["date"])), st["right"])]
     if doc.get("status"):
         right.append(Paragraph("Status: %s" % _t(doc["status"]), st["right"]))
     t = Table([[logo, left, right]], colWidths=[16 * mm, CONTENT_W - 16 * mm - 62 * mm, 62 * mm])
@@ -132,7 +130,9 @@ def _parties_and_meta(doc, st):
     (fl, fv), (tl, tv) = doc["party_from"], doc["party_to"]
 
     def box(label, value):
-        return [Paragraph(_t(label).upper(), st["label"]), Paragraph("<b>%s</b>" % _t(value), st["base"])]
+        lines = value if isinstance(value, (list, tuple)) else [value]
+        return [Paragraph(_t(label).upper(), st["label"]),
+                Paragraph("<br/>".join("<b>%s</b>" % _t(v) for v in lines), st["base"])]
     parties = Table([[box(fl, fv), box(tl, tv)]], colWidths=[CONTENT_W / 2, CONTENT_W / 2])
     parties.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 8),
                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 4), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
@@ -200,9 +200,63 @@ def _amount_text(value):
     return "–" if value is None else "{:,.2f}".format(float(value or 0))
 
 
+def _columns_table(doc, st):
+    """A document with its own item columns (the PO: qty, item, size, brand, part no., cost, amount)."""
+    cols = doc["columns"]
+    head = [Paragraph("<b>%s</b>" % _t(c["label"]), st["numhead"] if c.get("num") else st["cell"])
+            for c in cols]
+    rows = [head]
+    for it in doc["lines"]:
+        row = []
+        for c in cols:
+            value = it.get(c["key"])
+            if c.get("name"):
+                name = _t(it.get("name"))
+                if it.get("note"):
+                    name += "<br/><font size='6.5' color='#666666'>%s</font>" % _t(it["note"])
+                row.append(Paragraph(name, st["cell"]))
+            elif value is None:
+                row.append(Paragraph("–", st["right"]))
+            elif c.get("money"):
+                row.append(Paragraph(_t(_amount_text(value)), st["right"]))
+            else:
+                row.append(Paragraph(_t(value), st["right"] if c.get("num") else st["cell"]))
+        rows.append(row)
+    if not doc["lines"]:
+        rows.append([Paragraph("No items.", st["small"])] + [""] * (len(cols) - 1))
+    show_total = doc.get("total") is not None and bool(doc["lines"])
+    if show_total:
+        rows.append([Paragraph("<b>%s</b>" % _t(doc.get("total_label") or "Total"), st["right_b"])]
+                    + [""] * (len(cols) - 2)
+                    + [Paragraph("<b>%s</b>" % _t("{:,.2f}".format(float(doc["total"] or 0))), st["right_b"])])
+
+    fixed = sum(c.get("width") or 0 for c in cols) * mm
+    flex = [i for i, c in enumerate(cols) if not c.get("width")]
+    widths = [(c.get("width") or 0) * mm for c in cols]
+    if flex:
+        share = max((CONTENT_W - fixed) / len(flex), 12 * mm)
+        for i in flex:
+            widths[i] = share
+    else:
+        scale = CONTENT_W / fixed
+        widths = [w * scale for w in widths]
+    t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
+    style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+    if show_total:
+        style += [("LINEABOVE", (0, -1), (-1, -1), 1.0, INK),
+                  ("BACKGROUND", (0, -1), (-1, -1), SOFT),
+                  ("SPAN", (0, -1), (-2, -1))]
+    t.setStyle(TableStyle(style))
+    return t
+
+
 def _items_table(doc, st):
     if doc.get("qty_columns"):
         return _qty_items_table(doc, st)
+    if doc.get("columns"):
+        return _columns_table(doc, st)
     prices = doc["show_prices"]
     head = ["Code", "Item", "Qty"] + (["Unit price", "Amount"] if prices else [])
     rows = [[Paragraph("<b>%s</b>" % h, st["cell"]) for h in head]]
@@ -287,20 +341,16 @@ def _signature_block(doc, st):
 
 
 def _tax_block(doc, st):
-    """The RFQ's tax terms, compact: VAT and EWT, then Subtotal / VAT / Total when priced."""
+    """The quotation's tax terms, compact: VAT and the price basis, then Subtotal / VAT / Total when priced."""
     tax = doc["tax"]
     flow = []
-    ewt = ("%d%%" % int(tax["ewt"])) if tax.get("ewt") else "None"
-    facts = "VAT <b>%s</b>   ·   EWT <b>%s</b>   ·   Prices are VAT-exclusive" % (_t(tax["vat_label"]), _t(ewt))
+    facts = "VAT <b>%s</b>   ·   Prices <b>%s</b>" % (_t(tax["vat_label"]), _t(tax["basis_label"]))
     flow.append(Spacer(1, 8))
     flow.append(Paragraph(facts, st["small"]))
     if tax.get("subtotal") is not None:
         rows = [["Subtotal", _t("{:,.2f}".format(float(tax["subtotal"])))],
                 ["VAT (%d%%)" % int(tax["rate"]), _t("{:,.2f}".format(float(tax["vat"])))],
                 ["Total", _t("{:,.2f}".format(float(tax["total"])))]]
-        if tax.get("ewt"):
-            rows.append(["EWT withheld (%d%%)" % int(tax["ewt"]),
-                         _t("{:,.2f}".format(float(tax["ewt_amount"])))])
         t = Table([[Paragraph(_t(a), st["right"]), Paragraph(b, st["right_b"] if a == "Total" else st["right"])]
                    for a, b in rows], colWidths=[CONTENT_W - 34 * mm, 34 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),

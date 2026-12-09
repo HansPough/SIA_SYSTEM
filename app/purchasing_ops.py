@@ -101,6 +101,17 @@ def _today():
     return dt.date.today()
 
 
+def _replies_closed(status, deadline):
+    """True once the RFQ stops taking replies: closed by hand, or the deadline has passed."""
+    if status == "closed":
+        return True
+    try:
+        d = dt.date.fromisoformat(str(deadline)[:10]) if deadline else None
+    except ValueError:
+        d = None
+    return bool(d and d < _today())
+
+
 def alert_no(alert_id):
     """Readable reference for an alert; alerts are not documents, so no sequence entry."""
     return "ALT-%04d" % alert_id
@@ -337,6 +348,8 @@ def get_ref(ref_id, user):
         "WHERE po.ref_id = :r ORDER BY po.id", r=ref_id)
     head["partly_ordered"] = any(p["status"] != "cancelled" for p in head["pos"]) and head["has_open"]
     head["rfq"] = _b().one("SELECT * FROM rfqs WHERE ref_id = :r ORDER BY id DESC LIMIT 1", r=ref_id)
+    if head["rfq"]:
+        head["rfq"]["replies_closed"] = _replies_closed(head["rfq"]["status"], head["rfq"]["reply_deadline"])
     return head
 
 
@@ -559,6 +572,8 @@ def can_cancel(user, ref):
 
 
 def cancel_ref(user, ref_id, reason):
+    """The warehouse manager drops the REF. Items it took off a restock alert go back on it, because
+    nothing was ordered: below-ROP items reappear, and shortage lines reappear while their RF waits."""
     ref = _ref_for_write(user, ref_id)
     ok, why = can_cancel(user, ref)
     if not ok:
@@ -568,9 +583,11 @@ def cancel_ref(user, ref_id, reason):
         raise InventoryError("A reason is required to cancel a replenishment form.")
     if len(reason) > 300:
         raise InventoryError("The reason can be at most 300 characters.")
+    lines = _b().all("SELECT item_id FROM replenishment_items WHERE ref_id = :r", r=ref_id)
     _b().execute("UPDATE replenishments SET status = 'cancelled', cancel_reason = :r, "
                  "closed_at = CURRENT_TIMESTAMP WHERE id = :i", r=reason, i=ref_id)
     _b().execute("UPDATE rfqs SET status = 'closed' WHERE ref_id = :r AND status = 'sent'", r=ref_id)
+    inv_ops.refresh_alerts(ref["warehouse_id"], [line["item_id"] for line in lines])
     inv.write_audit(user["id"], "cancel", "replenishments", ref_id,
                     old={"status": ref["status"]}, new={"status": "cancelled", "reason": reason})
     return ref["ref_no"]
@@ -599,10 +616,10 @@ def rfq_form_data(ref_id, user):
 
 
 VAT_MODES = ("standard", "zero_rated", "exempt", "export")
-EWT_RATES = (0, 1, 2)
+PRICE_BASES = ("exclusive", "inclusive")
 
 
-def create_rfq(user, ref_id, supplier_ids, deadline, terms, vat_mode="standard", ewt_rate=0):
+def create_rfq(user, ref_id, supplier_ids, deadline, terms, price_basis="exclusive"):
     ref = _ref_for_write(user, ref_id)
     if _b().one("SELECT id FROM rfqs WHERE ref_id = :r LIMIT 1", r=ref_id):
         # A later round: ask more suppliers about the items that still have no supplier.
@@ -635,20 +652,14 @@ def create_rfq(user, ref_id, supplier_ids, deadline, terms, vat_mode="standard",
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")
-    vat = (vat_mode or "standard").strip()
-    if vat not in VAT_MODES:
-        raise InventoryError("Choose a valid VAT treatment.")
-    try:
-        ewt = int(ewt_rate or 0)
-    except (TypeError, ValueError):
-        raise InventoryError("Choose a valid EWT rate.")
-    if ewt not in EWT_RATES:
-        raise InventoryError("Choose a valid EWT rate.")
+    basis = (price_basis or "exclusive").strip()
+    if basis not in PRICE_BASES:
+        raise InventoryError("Choose whether prices include VAT.")
     rfq_no = inv.next_doc_no("RFQ")
     row = _b().one(
-        "INSERT INTO rfqs (rfq_no, ref_id, reply_deadline, terms, vat_mode, ewt_rate, status, created_by, sent_at) "
-        "VALUES (:no, :ref, :d, :t, :v, :e, 'sent', :u, CURRENT_TIMESTAMP) RETURNING id",
-        no=rfq_no, ref=ref_id, d=d.isoformat() if d else None, t=terms or None, v=vat, e=ewt, u=user["id"])
+        "INSERT INTO rfqs (rfq_no, ref_id, reply_deadline, terms, price_basis, status, created_by, sent_at) "
+        "VALUES (:no, :ref, :d, :t, :b, 'sent', :u, CURRENT_TIMESTAMP) RETURNING id",
+        no=rfq_no, ref=ref_id, d=d.isoformat() if d else None, t=terms or None, b=basis, u=user["id"])
     rfq_id = row["id"]
     for sid in ids:
         _b().execute("INSERT INTO rfq_suppliers (rfq_id, supplier_id, sent_at) "
@@ -676,9 +687,8 @@ def _rfq_round(rfq, suppliers, n_items):
         s["quoted"] = s["total_quoted"] if s["quotation_id"] and s["n_live_lines"] else None
     comparable = [s for s in suppliers if s["covers_all"] and s["quoted"] is not None]
     lowest = min(comparable, key=lambda s: _dec(s["quoted"]), default=None)
-    for s in suppliers:
-        s["is_lowest"] = bool(lowest) and s is lowest and len(comparable) > 0
     return {"rfq_id": rfq["rfq_id"], "rfq_no": rfq["rfq_no"], "reply_deadline": rfq.get("reply_deadline"),
+            "closed": _replies_closed(rfq.get("rfq_status") or rfq.get("status"), rfq.get("reply_deadline")),
             "suppliers": suppliers, "n_total": len(suppliers), "n_items": n_items,
             "n_replied": sum(1 for s in suppliers if s["replied_at"]),
             "lowest": lowest["quoted"] if lowest else None,
@@ -703,7 +713,7 @@ def get_rfq(rfq_id, user):
     """One RFQ with its items and suppliers, or None (missing, or not this user's warehouse)."""
     rq = _b().one(
         "SELECT rq.*, r.ref_no, r.warehouse_id, r.status AS ref_status, w.code AS warehouse, "
-        "w.name AS warehouse_name, u.full_name AS created_by_name "
+        "w.name AS warehouse_name, w.address AS warehouse_address, u.full_name AS created_by_name "
         "FROM rfqs rq JOIN replenishments r ON r.id = rq.ref_id "
         "JOIN locations w ON w.id = r.warehouse_id JOIN users u ON u.id = rq.created_by "
         "WHERE rq.id = :i", i=rfq_id)
@@ -713,17 +723,21 @@ def get_rfq(rfq_id, user):
                                     or rq["warehouse_id"] != user["location_id"]):
         return None
     rq["items"] = _b().all(
-        "SELECT x.replenishment_item_id AS ref_item_id, x.item_id, x.qty_requested, i.item_code, i.item_name "
+        "SELECT x.replenishment_item_id AS ref_item_id, x.item_id, x.qty_requested, i.item_code, i.item_name, "
+        "i.brand, i.size, i.model "
         "FROM rfq_items x JOIN items i ON i.id = x.item_id WHERE x.rfq_id = :r ORDER BY i.item_name", r=rfq_id)
     if not rq["items"]:      # an RFQ made before rfq_items existed (migration 020 fills these in)
         rq["items"] = _b().all(
-            "SELECT ri.id AS ref_item_id, ri.item_id, ri.qty_requested, i.item_code, i.item_name "
+            "SELECT ri.id AS ref_item_id, ri.item_id, ri.qty_requested, i.item_code, i.item_name, "
+            "i.brand, i.size, i.model "
             "FROM replenishment_items ri JOIN items i ON i.id = ri.item_id "
             "WHERE ri.ref_id = :r ORDER BY i.item_name", r=rq["ref_id"])
     rq["suppliers"] = _b().all(
         "SELECT s.id AS supplier_id, s.supplier_name, s.contact_person, s.email, s.phone, s.address, "
         "rs.sent_at, rs.replied_at, rs.declined_at, "
         "(SELECT q.id FROM quotations q WHERE q.rfq_id = rs.rfq_id AND q.supplier_id = s.id) AS quotation_id, "
+        "(SELECT q.vat_mode FROM quotations q WHERE q.rfq_id = rs.rfq_id AND q.supplier_id = s.id) "
+        "AS quotation_vat_mode, "
         "(SELECT q.total_amount FROM quotations q WHERE q.rfq_id = rs.rfq_id AND q.supplier_id = s.id) "
         "AS total_quoted, "
         "(SELECT COUNT(*) FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
@@ -739,8 +753,9 @@ def get_rfq(rfq_id, user):
             s["supplier_name"] = labels.get(s["supplier_id"], s["supplier_name"])
             s["contact_person"] = s["email"] = s["phone"] = s["address"] = None
         rq["suppliers"].sort(key=lambda s: s["supplier_name"])
-    rq["round"] = _rfq_round({"rfq_id": rq["id"], "rfq_no": rq["rfq_no"], "reply_deadline": rq["reply_deadline"]},
-                             rq["suppliers"], len(rq["items"]))
+    rq["replies_closed"] = _replies_closed(rq["status"], rq["reply_deadline"])
+    rq["round"] = _rfq_round({"rfq_id": rq["id"], "rfq_no": rq["rfq_no"], "status": rq["status"],
+                              "reply_deadline": rq["reply_deadline"]}, rq["suppliers"], len(rq["items"]))
     rq["n_replied"] = rq["round"]["n_replied"]
     rq["is_latest"] = bool(_b().one(
         "SELECT 1 AS x FROM rfqs WHERE ref_id = :r AND id > :i LIMIT 1", r=rq["ref_id"], i=rfq_id) is None)
@@ -764,8 +779,8 @@ def ref_flow(ref, role=None):
     sentence saying what to do next (worded for the viewer's role). None for a cancelled REF.
 
     The owner decides twice: first whether to buy at all (REF approval), then which supplier
-    gets the order (supplier choice, which creates the PO). The warehouse manager sends the RFQ
-    and records replies; the owner sends the PO."""
+    gets the order (supplier choice, which creates the PO). The warehouse manager sends the RFQ,
+    records replies and sends the PO."""
     status = ref["status"]
     if status == "cancelled":
         return None
@@ -775,7 +790,7 @@ def ref_flow(ref, role=None):
         cur, nxt = 0, "Sign and submit this REF."
     elif status == "pending_owner":
         cur = 1
-        nxt = "Approve or reject this REF." if owner else "Waiting for the owner to approve."
+        nxt = "Approve or reject this REF." if owner else "Waiting for approval."
     elif status == "closed":
         cur, nxt = len(FLOW_STEPS), "Everything has been received."
     elif status == "receiving":
@@ -783,12 +798,13 @@ def ref_flow(ref, role=None):
     elif status == "approved":
         if any(p["status"] == "draft" for p in live_pos):
             cur = 5
-            nxt = "Send the purchase order to the supplier." if owner else "Waiting for the owner to send the purchase order."
+            nxt = ("Send the purchase order to the supplier." if role == "warehouse_manager"
+                   else "Waiting for the warehouse manager to send the purchase order.")
         else:
             cur, nxt = 5, "Waiting for the supplier's delivery."
     elif status == "for_approval":
         cur = 4
-        nxt = "Decide on each supplier." if owner else "Waiting for the owner."
+        nxt = "Decide on each supplier." if owner else "Waiting for approval."
     elif not ref.get("rfq"):
         cur = 2
         nxt = "Waiting for the RFQ, or choose a regular supplier's agreed price." if owner else "Send an RFQ."
@@ -797,15 +813,23 @@ def ref_flow(ref, role=None):
         latest_id = max((r["rfq_id"] for r in rfq_rows), default=None)
         latest_rows = [r for r in rfq_rows if r["rfq_id"] == latest_id]
         replied = bool(latest_rows) and all(r["replied_at"] for r in latest_rows)
+        closed = bool(latest_rows) and _replies_closed(latest_rows[0].get("rfq_status"),
+                                                       latest_rows[0].get("reply_deadline"))
         has_offer = False
-        if replied and ref.get("id"):
+        if (closed or replied) and ref.get("id"):
             open_lines = [dict(line) for line in ref.get("lines", []) if line.get("open", 0) > 0]
             options = _line_options(ref["id"], open_lines)
             has_offer = any(not offer["expired"]
                             for line in options for offer in line.get("options", []))
         if ref.get("has_open"):
             cur = 3
-            if owner:
+            if closed:
+                if has_offer:
+                    nxt = ("Choose a supplier for each item." if owner
+                           else "Replies are closed. The owner chooses the supplier.")
+                else:
+                    nxt = "No usable offer was recorded. Ask more suppliers for quotations."
+            elif owner:
                 if not replied:
                     nxt = "Waiting for the warehouse manager to record replies."
                 elif has_offer:
@@ -814,16 +838,49 @@ def ref_flow(ref, role=None):
                     nxt = "More offers are needed. Ask the warehouse manager to request more suppliers."
             else:
                 if not replied:
-                    nxt = "Record the replies. The owner chooses the supplier."
+                    nxt = "Record the replies, then close them. The owner chooses the supplier."
                 elif has_offer:
-                    nxt = "The owner chooses the supplier."
+                    nxt = "Close the replies. The owner chooses the supplier."
                 else:
                     nxt = "No usable offer was recorded. Ask more suppliers for quotations."
         else:
-            cur, nxt = 4, "Waiting for the owner."
+            cur, nxt = 4, "Waiting for a supplier to be chosen."
     steps = [{"label": label,
               "state": "done" if i < cur else "current" if i == cur else "todo"}
              for i, label in enumerate(FLOW_STEPS)]
+    return {"steps": steps, "next": nxt}
+
+
+RFQ_FLOW_STEPS = ("Sent", "Replies", "Supplier choice")
+
+
+def rfq_flow(rfq, role=None):
+    """Where one RFQ round is: sent, replies coming in, the owner choosing a supplier.
+    None for a round a newer RFQ replaced, because it is history rather than a step on the way."""
+    if not rfq.get("is_latest") or rfq["ref_status"] == "cancelled":
+        return None
+    owner = role == "owner"
+    replied, total = rfq["n_replied"], len(rfq["suppliers"])
+    if rfq["ref_status"] in ("approved", "receiving", "closed"):
+        cur = len(RFQ_FLOW_STEPS)
+        nxt = "The suppliers have been chosen."
+    elif rfq["ref_status"] == "for_approval":
+        cur = 2
+        nxt = "Choose a supplier for each item." if owner else "Waiting for a supplier to be chosen."
+    elif _replies_closed(rfq["status"], rfq["reply_deadline"]):
+        cur = 2
+        nxt = ("Choose a supplier for each item." if owner
+               else "Replies are closed. The owner chooses a supplier.")
+    elif total and replied >= total:
+        cur = 2
+        nxt = ("All suppliers have replied. Choose a supplier for each item." if owner
+               else "All suppliers have replied. The owner chooses a supplier.")
+    else:
+        cur = 1
+        nxt = "%d of %d suppliers have replied." % (replied, total)
+    steps = [{"label": label,
+              "state": "done" if i < cur else "current" if i == cur else "todo"}
+             for i, label in enumerate(RFQ_FLOW_STEPS)]
     return {"steps": steps, "next": nxt}
 
 
@@ -852,6 +909,8 @@ def quotation_form_data(ref_id, user, supplier_id=None):
     """
     ref = _ref_for_write(user, ref_id)
     rfq = _ref_rfq(ref_id)
+    if rfq and _replies_closed(rfq["status"], rfq["reply_deadline"]):
+        raise InventoryError("Replies on this RFQ are closed.")
     suppliers = []
     if rfq:
         suppliers = _b().all(
@@ -896,14 +955,11 @@ def quotation_form_data(ref_id, user, supplier_id=None):
 
     existing = None
     existing_items = {}
-    loaded_from = None
     if rfq and selected:
         existing = _latest_quote_for_supplier(ref_id, selected)
         if existing:
             # The newest reply may belong to an earlier RFQ round. Load it for editing;
             # saving records it under the current RFQ and supersedes the older lines.
-            if existing["rfq_id"] != rfq["id"]:
-                loaded_from = existing["rfq_no"]
             for qi in _b().all("SELECT * FROM quotation_items WHERE quotation_id = :q "
                                "AND superseded_at IS NULL", q=existing["id"]):
                 if qi["replenishment_item_id"] not in requested_ids:
@@ -919,8 +975,7 @@ def quotation_form_data(ref_id, user, supplier_id=None):
              and (still_open.get(it["ref_item_id"], 0) > 0 or it["ref_item_id"] in existing_items)]
     return {"ref": ref, "rfq": rfq, "suppliers": suppliers, "ref_items": items,
             "supplier_prices": supplier_prices, "selected_supplier_id": selected,
-            "existing": existing, "existing_items": existing_items, "today": _today().isoformat(),
-            "loaded_from_rfq": loaded_from}
+            "existing": existing, "existing_items": existing_items, "today": _today().isoformat()}
 
 
 def _ref_items(ref_id):
@@ -931,7 +986,7 @@ def _ref_items(ref_id):
 
 
 def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, valid_until, notes, lines,
-                   rfq_id=None, decline=False):
+                   rfq_id=None, decline=False, vat_mode="standard"):
     """Record or replace one supplier's quotation for this REF's RFQ. Returns (quotation_id, supplier_name)."""
     ref = _ref_for_write(user, ref_id)
     if rfq_id is None:
@@ -954,6 +1009,8 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
                              % ref["status"].replace("_", " "))
     if rfq["status"] != "sent":
         raise InventoryError("This RFQ is %s, so no quotation can be recorded." % rfq["status"])
+    if _replies_closed(rfq["status"], rfq["reply_deadline"]):
+        raise InventoryError("The reply deadline has passed. Replies on this RFQ are closed.")
     try:
         sid = int(str(supplier_id).strip())
     except (TypeError, ValueError):
@@ -970,6 +1027,9 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
                          r=rfq["id"], s=sid)
         _record_decline(user, ref, rfq, sid, supplier["supplier_name"])
         return None, supplier["supplier_name"]
+    vat = (vat_mode or "standard").strip()
+    if vat not in VAT_MODES:
+        raise InventoryError("Choose a valid VAT treatment.")
     qdate = _date(quotation_date, "Quotation date", required=True)
     valid = _date(valid_until, "Valid until")
     if valid and valid < qdate:
@@ -1015,7 +1075,7 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
         rows.append({"ref_item_id": rid, "item_id": ref_items[rid]["item_id"],
                      "qty": qty, "unit_price": price, "lead": lead})
     if not rows and not decline:
-        raise InventoryError("Enter at least one quoted item, or choose Supplier declined.")
+        raise InventoryError("Enter at least one quoted item. A line the supplier did not offer should have quantity 0.")
     on_rfq = _b().one("SELECT 1 AS x FROM rfq_suppliers WHERE rfq_id = :r AND supplier_id = :s",
                       r=rfq["id"], s=sid)
     if on_rfq is None:
@@ -1033,18 +1093,20 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
         quotation_id = existing["id"]
         _b().execute(
             "UPDATE quotations SET quotation_ref = :ref, quotation_date = :d, valid_until = :v, "
-            "total_amount = :t, notes = :n, recorded_by = :u, recorded_at = CURRENT_TIMESTAMP "
-            "WHERE id = :i", ref=quotation_ref or None, d=qdate.isoformat(),
-            v=valid.isoformat() if valid else None, t=total, n=notes or None,
+            "vat_mode = :vm, total_amount = :t, notes = :n, recorded_by = :u, "
+            "recorded_at = CURRENT_TIMESTAMP WHERE id = :i",
+            ref=quotation_ref or None, d=qdate.isoformat(),
+            v=valid.isoformat() if valid else None, vm=vat, t=total, n=notes or None,
             u=user["id"], i=quotation_id)
         _b().execute("DELETE FROM quotation_items WHERE quotation_id = :q", q=quotation_id)
         action = "update"
     else:
         row = _b().one(
             "INSERT INTO quotations (rfq_id, supplier_id, quotation_ref, quotation_date, valid_until, "
-            "total_amount, notes, recorded_by) VALUES (:r, :s, :ref, :d, :v, :t, :n, :u) RETURNING id",
+            "vat_mode, total_amount, notes, recorded_by) "
+            "VALUES (:r, :s, :ref, :d, :v, :vm, :t, :n, :u) RETURNING id",
             r=rfq["id"], s=sid, ref=quotation_ref or None, d=qdate.isoformat(),
-            v=valid.isoformat() if valid else None, t=total, n=notes or None, u=user["id"])
+            v=valid.isoformat() if valid else None, vm=vat, t=total, n=notes or None, u=user["id"])
         quotation_id = row["id"]
         action = "create"
     for r in rows:
@@ -1059,6 +1121,24 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
     inv.write_audit(user["id"], action, "quotations", quotation_id,
                     new={"supplier": supplier["supplier_name"], "ref_no": ref["ref_no"], "total": total})
     return quotation_id, supplier["supplier_name"]
+
+
+def close_rfq(user, ref_id, rfq_id):
+    """Stop taking replies on this RFQ round; the owner then chooses from what came in."""
+    ref = _ref_for_write(user, ref_id)
+    rfq = _b().one("SELECT * FROM rfqs WHERE id = :i AND ref_id = :r", i=rfq_id, r=ref_id)
+    if rfq is None:
+        raise InventoryError("RFQ not found.")
+    if _b().one("SELECT 1 AS x FROM rfqs WHERE ref_id = :r AND id > :i", r=ref_id, i=rfq_id):
+        raise InventoryError("A newer RFQ replaced this one.")
+    if ref["status"] not in ("submitted", "rfq_sent"):
+        raise InventoryError("Replies cannot be closed on a %s REF." % ref["status"].replace("_", " "))
+    if _replies_closed(rfq["status"], rfq["reply_deadline"]):
+        raise InventoryError("Replies on this RFQ are already closed.")
+    _b().execute("UPDATE rfqs SET status = 'closed' WHERE id = :i", i=rfq_id)
+    inv.write_audit(user["id"], "close", "rfqs", rfq_id,
+                    new={"rfq_no": rfq["rfq_no"], "ref_no": ref["ref_no"]})
+    return rfq["rfq_no"]
 
 
 def _record_decline(user, ref, rfq, sid, name):
@@ -1255,38 +1335,57 @@ def _line_options(ref_id, lines, labels=None, on_date=None):
         ln["default"] = pick["key"] if pick else "open"
         ln["qty_default"] = min(pick["max_qty"], ln["open"]) if pick else ln["open"]
         ln["subtotal"] = (_price_text(_amount(ln["qty_default"], pick["unit_price"])) if pick else None)
+
+    # Default to one supplier for the whole REF. Only when no supplier can cover every item
+    # is the order split, taking the supplier covering the most remaining items first.
+    by_id = {ln["ref_item_id"]: ln for ln in lines}
+    full_cover = {}
+    for ln in lines:
+        for o in ln["options"]:
+            if not o["expired"] and o["max_qty"] >= ln["open"]:
+                full_cover.setdefault(o["supplier_id"], {})[ln["ref_item_id"]] = o
+
+    def apply_pick(covered):
+        for rid, o in covered.items():
+            ln = by_id[rid]
+            ln["default"] = o["key"]
+            ln["qty_default"] = min(o["max_qty"], ln["open"])
+            ln["subtotal"] = _price_text(_amount(ln["qty_default"], o["unit_price"]))
+
+    def cover_total(covered, rids):
+        return sum((_amount(min(o["max_qty"], by_id[rid]["open"]), o["unit_price"])
+                    for rid, o in covered.items() if rid in rids), Decimal("0"))
+
+    whole = [sid for sid, covered in full_cover.items() if len(covered) == len(lines)]
+    if whole:
+        apply_pick(full_cover[min(whole, key=lambda s: (cover_total(full_cover[s], set(by_id)), s))])
+    elif full_cover:
+        remaining = set(by_id)
+        while remaining:
+            sid = min(full_cover, key=lambda s: (-len(remaining & set(full_cover[s])),
+                                                 cover_total(full_cover[s], remaining), s))
+            covered = {rid: o for rid, o in full_cover[sid].items() if rid in remaining}
+            if not covered:
+                break
+            apply_pick(covered)
+            remaining -= set(covered)
     return lines
 
 
-def _split_name(supplier_name, kinds):
-    """Keep the agreed-price tag when it applies, and explain a supplier whose lines mix bases."""
-    base = supplier_name.replace(" (agreed price)", "")
-    if kinds == {"agreed_price"}:
-        return base + " (agreed price)"
-    if len(kinds) > 1:
-        return base + " (quotation + agreed price)"
-    return base
-
-
-def _default_split(lines):
-    """Group the pre-selected offer of each line by supplier, for the split preview."""
-    groups = {}
+def _lines_expected(lines):
+    """The longest lead time among the pre-selected offers, counted from today (the PO date)."""
+    best = None
     for ln in lines:
         opt = next((o for o in ln["options"] if o["key"] == ln["default"]), None)
-        if ln["default"] == "open" or opt is None:
+        if not opt or opt.get("kind") != "quotation" or opt.get("lead") is None:
             continue
-        g = groups.setdefault(opt["supplier_id"],
-                              {"supplier_name": opt["supplier_name"], "lines": [], "kinds": set()})
-        g["kinds"].add(opt["kind"])
-        g["lines"].append({"name": ln["item_name"], "qty": min(opt["max_qty"], ln["open"]),
-                           "unit_price": opt["unit_price"]})
-    out = []
-    for g in groups.values():
-        g["total"] = _total_text(g["lines"])
-        g["supplier_name"] = _split_name(g["supplier_name"], g["kinds"])
-        out.append(g)
-    out.sort(key=lambda g: g["supplier_name"].lower())
-    return out
+        try:
+            d = _today() + dt.timedelta(days=int(opt["lead"]))
+        except (OverflowError, TypeError, ValueError):
+            continue
+        if best is None or d > best:
+            best = d
+    return max(best, _today()).isoformat() if best else None
 
 
 def _bulk_suppliers(lines):
@@ -1324,7 +1423,7 @@ def compare_data(ref_id, user):
                           supplier_labels(ref_id, effective_date) if _masked(user) else None,
                           effective_date)
     done = [c for c in coverage_lines if c["open"] == 0]
-    return {"ref": ref, "lines": open_, "done": done, "groups": _default_split(open_),
+    return {"ref": ref, "lines": open_, "done": done, "suggested_expected": _lines_expected(open_),
             "has_medals": any(o["rank"] for l in open_ for o in l["options"]), "masked": _masked(user),
             "bulk": _bulk_suppliers(open_), "bulk_items": len(open_),
             "pending": _b().one("SELECT COUNT(*) AS n FROM purchase_approvals WHERE ref_id = :r "
@@ -1360,7 +1459,7 @@ def submit_choices(user, ref_id, choices):
         choice, qty_raw = choices.get(ln["ref_item_id"], ("", ""))
         choice = str(choice or "").strip()
         if not choice:
-            raise InventoryError("%s: choose a supplier or keep it open." % name)
+            raise InventoryError("%s: choose a supplier." % name)
         if choice == "open":
             continue
         option = next((o for o in ln["options"] if o["key"] == choice), None)
@@ -1419,7 +1518,7 @@ def submit_choices(user, ref_id, choices):
     return first_id, ref["ref_no"], n
 
 
-def choose_suppliers(user, ref_id, choices):
+def choose_suppliers(user, ref_id, choices, expected_date=None):
     """The owner picks the supplier for each item; every supplier picked gets its PO now.
     Returns (ref_no, [(supplier_name, po_no, po_id)])."""
     first_id, ref_no, _n = submit_choices(user, ref_id, choices)
@@ -1428,7 +1527,7 @@ def choose_suppliers(user, ref_id, choices):
                         "JOIN suppliers s ON s.id = pa.supplier_id WHERE pa.batch_id = :b ORDER BY pa.id", b=first_id):
         row["lines"] = approval_lines(row)
         po_no, _decision, po_id = decide_approval(user, row["id"], "approve", None,
-                                                  _suggested_expected([dict(row)]), None)
+                                                  expected_date or _suggested_expected([dict(row)]), None)
         made.append((row["name"], po_no, po_id))
     return ref_no, made
 
@@ -1508,30 +1607,29 @@ def list_approvals(user, decision="", q="", page=1):
 
 
 def _suggested_expected(rows):
-    """The latest quotation date + lead time across the pending suppliers, not in the past.
+    """The longest supplier lead time counted from today (the PO date).
 
     Goods cannot arrive before the slowest supplier has delivered, and the owner sets one
-    date for every PO in the batch, so the latest suggestion wins. Only quotation-based
+    date for every PO in the batch, so the longest lead wins. Only quotation-based
     suppliers carry a lead time; agreed prices have none.
     """
     best = None
     for row in rows:
         lines = row.get("lines") or []
         if lines:
-            estimates = [(line.get("quotation_date"), line.get("lead_time_days"))
-                         for line in lines if line.get("quotation_id") and line.get("lead_time_days") is not None]
+            leads = [line.get("lead_time_days") for line in lines
+                     if line.get("lead_time_days") is not None]
         elif row.get("quotation_id"):
             q = _b().one(
-                "SELECT q.quotation_date, MAX(qi.lead_time_days) AS lead FROM quotations q "
-                "LEFT JOIN quotation_items qi ON qi.quotation_id = q.id AND qi.superseded_at IS NULL "
-                "WHERE q.id = :q GROUP BY q.quotation_date", q=row["quotation_id"])
-            estimates = [(q["quotation_date"], q["lead"])] if q and q["lead"] is not None else []
+                "SELECT MAX(qi.lead_time_days) AS lead FROM quotation_items qi "
+                "WHERE qi.quotation_id = :q AND qi.superseded_at IS NULL", q=row["quotation_id"])
+            leads = [q["lead"]] if q and q["lead"] is not None else []
         else:
-            estimates = []
-        for quotation_date, lead in estimates:
+            leads = []
+        for lead in leads:
             try:
-                d = _date(quotation_date, "Quotation date") + dt.timedelta(days=int(lead))
-            except OverflowError:
+                d = _today() + dt.timedelta(days=int(lead))
+            except (OverflowError, TypeError, ValueError):
                 continue
             if best is None or d > best:
                 best = d
@@ -1642,9 +1740,9 @@ def decide_approval(user, approval_id, decision, remarks, expected_date=None, te
     if not lines:
         raise InventoryError("There are no priced lines to order.")
     total = _total_text(lines)
-    expected = _date(expected_date, "Expected delivery")
+    expected = _date(expected_date, "Due date")
     if expected and expected < _today():
-        raise InventoryError("The expected delivery date cannot be in the past.")
+        raise InventoryError("The due date cannot be in the past.")
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")
@@ -1719,17 +1817,19 @@ def list_pos(user, status="", q="", page=1):
 
 def get_po(po_id, user):
     po = _b().one(
-        "SELECT po.*, s.supplier_name, s.email AS supplier_email, r.ref_no, r.warehouse_id, "
-        "u.full_name AS approved_by_name FROM purchase_orders po "
+        "SELECT po.*, s.supplier_name, s.email AS supplier_email, s.contact_person AS supplier_contact, "
+        "s.phone AS supplier_phone, s.address AS supplier_address, r.ref_no, r.warehouse_id, "
+        "u.full_name AS approved_by_name, w.code AS warehouse_code, w.name AS warehouse_name, "
+        "w.address AS warehouse_address FROM purchase_orders po "
         "JOIN suppliers s ON s.id = po.supplier_id JOIN replenishments r ON r.id = po.ref_id "
         "JOIN purchase_approvals pa ON pa.id = po.approval_id JOIN users u ON u.id = pa.decided_by "
-        "WHERE po.id = :i", i=po_id)
+        "JOIN locations w ON w.id = r.warehouse_id WHERE po.id = :i", i=po_id)
     if po is None:
         return None
     if user["role"] != "owner" and po["warehouse_id"] != user["location_id"]:
         return None
     po["lines"] = _b().all(
-        "SELECT poi.*, i.item_code, i.item_name FROM purchase_order_items poi "
+        "SELECT poi.*, i.item_code, i.item_name, i.brand, i.size, i.model FROM purchase_order_items poi "
         "JOIN items i ON i.id = poi.item_id WHERE poi.po_id = :p ORDER BY i.item_name", p=po_id)
     for line in po["lines"]:
         line["amount"] = str(_amount(line["qty_ordered"], line["unit_price"]).quantize(Decimal("0.01")))
@@ -1737,12 +1837,14 @@ def get_po(po_id, user):
 
 
 def mark_po_sent(user, po_id):
-    po = _b().one("SELECT * FROM purchase_orders WHERE id = :i", i=po_id)
+    po = _b().one(
+        "SELECT po.*, r.warehouse_id FROM purchase_orders po "
+        "JOIN replenishments r ON r.id = po.ref_id WHERE po.id = :i", i=po_id)
     if po is None:
         raise InventoryError("Purchase order not found.")
-    # The owner chooses the supplier and sends the PO; the warehouse manager only receives the goods.
-    if user["role"] != "owner":
-        raise InventoryError("Only the owner sends a PO to the supplier.")
+    # The owner approves the choice; the warehouse manager of that warehouse sends the PO.
+    if user["role"] != "warehouse_manager" or po["warehouse_id"] != user["location_id"]:
+        raise InventoryError("Only the warehouse manager of this warehouse sends the PO.")
     if po["status"] != "draft":
         raise InventoryError("This PO is already %s." % po["status"].replace("_", " "))
     _b().execute("UPDATE purchase_orders SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = :i",
@@ -1778,7 +1880,7 @@ def cancel_po(user, po_id, reason):
 
 
 def update_po(user, po_id, expected_date, terms):
-    """Edit a draft PO's expected delivery date and terms. Returns the PO number."""
+    """Edit a draft PO's due date and terms. Returns the PO number."""
     po = _b().one(
         "SELECT po.*, r.warehouse_id FROM purchase_orders po "
         "JOIN replenishments r ON r.id = po.ref_id WHERE po.id = :i", i=po_id)
@@ -1788,9 +1890,9 @@ def update_po(user, po_id, expected_date, terms):
         raise InventoryError("Only the owner can edit a PO.")
     if po["status"] != "draft":
         raise InventoryError("Only a draft PO can be edited. Use cancel and re-order instead.")
-    expected = _date(expected_date, "Expected delivery")
+    expected = _date(expected_date, "Due date")
     if expected and expected < _today():
-        raise InventoryError("The expected delivery date cannot be in the past.")
+        raise InventoryError("The due date cannot be in the past.")
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")

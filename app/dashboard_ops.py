@@ -31,8 +31,9 @@ def summary(user):
         "pos_ready_to_send": 0, "refs_ready_for_rfq": 0, "refs_to_choose": 0,
     }
     if role == "owner":
-        out["pos_ready_to_send"] = _count("SELECT COUNT(*) AS n FROM purchase_orders WHERE status = 'draft'")
-        # An RFQ where every supplier has answered and at least one gave a price: time to choose.
+        # An RFQ whose replies are closed (by hand or by the deadline) with at least one usable price:
+        # time to choose. An RFQ where everyone answered counts too, so the owner is not left waiting
+        # for the manager to close it.
         out["refs_to_choose"] = _count(
             "SELECT COUNT(*) AS n FROM replenishments r WHERE r.status = 'rfq_sent' "
             "AND EXISTS (SELECT 1 FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
@@ -40,8 +41,10 @@ def summary(user):
             "            WHERE f.ref_id = r.id AND s.is_active AND qi.qty_offered > 0 "
             "            AND qi.unit_price > 0 AND qi.superseded_at IS NULL "
             "            AND (q.valid_until IS NULL OR q.valid_until >= CURRENT_DATE)) "
-            "AND NOT EXISTS (SELECT 1 FROM rfq_suppliers rs WHERE rs.replied_at IS NULL "
-            "                AND rs.rfq_id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id))")
+            "AND EXISTS (SELECT 1 FROM rfqs f WHERE f.id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id) "
+            "            AND (f.status = 'closed' OR f.reply_deadline < CURRENT_DATE "
+            "                 OR NOT EXISTS (SELECT 1 FROM rfq_suppliers rs "
+            "                                WHERE rs.rfq_id = f.id AND rs.replied_at IS NULL)))")
         # Everything waiting for the owner's say: REFs to approve, and supplier choices to decide.
         out["pending_approvals"] = (
             _count("SELECT COUNT(*) AS n FROM purchase_approvals WHERE decision = 'pending'")
@@ -58,16 +61,18 @@ def summary(user):
         out["open_discrepancies"] = _count(
             "SELECT COUNT(*) AS n FROM discrepancy_reports "
             "WHERE status IN ('open', 'follow_up')")
-    elif role == "shop_manager":
-        out["active_alerts"] = _count(
-            "SELECT COUNT(*) AS n FROM notifications n "
-            "WHERE n.notif_type = 'low_stock' AND n.location_id = :l AND n.status = 'active' AND " + snooze.AWAKE, l=loc)
-        out["open_rfs"] = _count(
-            "SELECT COUNT(*) AS n FROM requisitions "
-            "WHERE shop_id = :l AND status IN ('open', 'partially_delivered')", l=loc)
+    elif role in ("shop_manager", "shop_staff"):
         out["incoming_deliveries"] = _count(
             "SELECT COUNT(*) AS n FROM transfer_slips "
             "WHERE to_location_id = :l AND status = 'in_transit'", l=loc)
+        if role == "shop_manager":
+            out["active_alerts"] = _count(
+                "SELECT COUNT(*) AS n FROM notifications n "
+                "WHERE n.notif_type = 'low_stock' AND n.location_id = :l AND n.status = 'active' AND "
+                + snooze.AWAKE, l=loc)
+            out["open_rfs"] = _count(
+                "SELECT COUNT(*) AS n FROM requisitions "
+                "WHERE shop_id = :l AND status IN ('open', 'partially_delivered')", l=loc)
     elif role == "warehouse_manager":
         out["rf_queue"] = _count(
             "SELECT COUNT(*) AS n FROM requisitions "
@@ -81,6 +86,10 @@ def summary(user):
         out["open_refs"] = _count(
             "SELECT COUNT(*) AS n FROM replenishments "
             "WHERE warehouse_id = :l AND status NOT IN ('closed', 'cancelled')", l=loc)
+        out["pos_ready_to_send"] = _count(
+            "SELECT COUNT(*) AS n FROM purchase_orders po "
+            "JOIN replenishments r ON r.id = po.ref_id "
+            "WHERE r.warehouse_id = :l AND po.status = 'draft'", l=loc)
         out["pos_waiting_delivery"] = _count(
             "SELECT COUNT(*) AS n FROM purchase_orders po "
             "JOIN replenishments r ON r.id = po.ref_id "

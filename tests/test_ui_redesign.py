@@ -43,6 +43,16 @@ class SidebarTests(Base):
         self.assertIn("All clear", html)
         self.assertNotRegex(html, r'class="bell-count"')
 
+    def test_bell_lists_ongoing_work_without_a_sidebar_badge(self):
+        """An open RF is not a click waiting for the shop, but the bell still says it is under way."""
+        self.login("shopmgr")
+        rows = {row["label"]: row for row in self.c.get("/api/live").get_json()["attention"]}
+        self.assertEqual(rows["Requisitions in progress"]["n"], 1)
+        self.assertEqual(rows["Requisitions in progress"]["url"], "/requisition/rf")
+        html = page(self.c.get("/"))
+        self.assertIn("Requisitions in progress", html)
+        self.assertIsNone(self.badge_for(html, "Requisitions (RF)"))
+
     def test_groups_are_dropdowns_and_only_the_current_one_is_open(self):
         self.login("owner")
         html = page(self.c.get("/admin/users"))
@@ -255,7 +265,8 @@ class MenuStructureTests(Base):
         self.assertNotIn("Drivers", delivery); self.assertNotIn("Vehicles", delivery)
         self.assertNotIn("Suppliers", self.group_items(html, "Purchasing"))
         self.assertEqual(self.group_items(html, "Purchasing"),
-                         ["Restock alerts", "Replenishments (REF)", "Purchase orders (PO)"])
+                         ["Replenishments (REF)", "Purchase orders (PO)"])
+        self.assertIn("Restock alerts", self.group_items(html, "Inventory"))
 
     def test_suppliers_sit_under_administration_for_the_owner(self):
         self.login("owner")
@@ -337,7 +348,7 @@ class DocumentFirstTests(Base):
 
 
 class DocumentButtonStandardTests(Base):
-    """One standard for every document: Download PDF and Print inside the document card, Back last."""
+    """One standard for every document: Download PDF inside the document card, Back last."""
 
     def pages(self):
         """(role, path, number of documents shown on the page)."""
@@ -349,13 +360,13 @@ class DocumentButtonStandardTests(Base):
                 ("whmgr", "/delivery/receiving/rm/1", 1), ("whmgr", "/delivery/discrepancies/1", 1),
                 ("whmgr", "/documents/PO/1", 1), ("owner", "/documents/TS/1", 1)]
 
-    def test_every_document_card_has_the_same_two_tools(self):
+    def test_every_document_card_has_the_same_tool(self):
         for who, path, n_docs in self.pages():
             self.login(who)
             html = page(self.c.get(path))
             self.assertEqual(html.count('class="card doc"'), n_docs, path)
             self.assertEqual(html.count("Download PDF"), n_docs, path)
-            self.assertEqual(html.count("data-print-doc"), n_docs, path)
+            self.assertNotIn("data-print-doc", html, path)          # no separate Print button
             # and the tools sit inside the card, before the document header
             for m in re.finditer(r'<div class="card doc">\s*<div class="doc-tools no-print">', html):
                 pass

@@ -41,13 +41,13 @@ PO sent ─► goods arrive ─► receiving check (RM) ─► accepted stock in
 |---|---|---|
 | Transfer slip list | `/delivery/transfers` | warehouse manager, warehouse staff, owner |
 | Prepare TS (from reserved RFs) | `/delivery/transfers/new` | warehouse manager |
-| TS detail | `/delivery/transfers/<id>` | warehouse manager/staff (own), shop manager (in transit and later), owner |
+| TS detail | `/delivery/transfers/<id>` | warehouse manager/staff (own), shop manager/staff (in transit and later), owner |
 | Cancel TS | `POST /delivery/transfers/<id>/cancel` | warehouse manager |
 | Assign driver/vehicle | `/delivery/transfers/<id>/assign` | warehouse manager |
 | Loading check | `/delivery/transfers/<id>/load` | warehouse staff |
 | Sign and release | `/delivery/transfers/<id>/release` | warehouse manager |
-| Incoming deliveries | `/delivery/deliveries` | shop manager |
-| Receive delivery (AR) | `/delivery/deliveries/<id>/receive` | shop manager |
+| Incoming deliveries | `/delivery/deliveries` | shop manager, shop staff |
+| Receive delivery (AR) | `/delivery/deliveries/<id>/receive` | shop manager, shop staff |
 | Shop variances | `/delivery/variances` | shop manager, warehouse manager, owner |
 | Receiving from suppliers | `/delivery/receiving` | warehouse staff, warehouse manager |
 | Check goods (RM) | `/delivery/receiving/<po_id>/check` | warehouse staff, warehouse manager |
@@ -67,7 +67,7 @@ PO sent ─► goods arrive ─► receiving check (RM) ─► accepted stock in
 | Cancelling a TS | Allowed in `draft/assigned/loaded` only. It does **not** free stock: the reservation stays for the RF, so a new TS can be prepared. |
 | Cancelling an RF with a TS | Blocked in Module 1 while a TS is in progress, otherwise a shop could cancel the RF under a loaded truck. |
 | Releasing | Consumes the active reservations (one `transfer_out` ledger row each). If the reserved quantity no longer matches the TS, release is refused with a message to cancel and prepare again. |
-| Shop receiving | Only the **shop manager** signs the AR. The receiving screen shows the actual TS and the AR it is about to sign (status Pending, no signature yet), then the counting form. Accepted units (0 up to what was released) are added to shop stock as `transfer_in`; `requisition_items.qty_delivered` is raised and the RF becomes `partially_delivered` or `closed`. |
+| Shop receiving | The **shop manager or shop staff** signs the AR. The receiving screen shows the actual TS and the AR it is about to sign (status Pending, no signature yet), then the counting form. Accepted units (0 up to what was released) are added to shop stock as `transfer_in`; `requisition_items.qty_delivered` is raised and the RF becomes `partially_delivered` or `closed`. |
 | Shop variance | A reason is required when accepted is less than the quantity on the TS. The rejected/short units are returned to **warehouse stock** (`transfer_in`, ref AR); `requisition_items.qty_reserved` is reduced by the same amount, which reopens that line in the RF queue so the warehouse can send the balance again. The TS keeps `delivered_with_variance`. |
 | AR variance field | The AR says **Yes** with the total unit difference (e.g. `Yes (-24 pcs)`) whenever a line's received quantity differs from what that delivery was expected to bring (`transfer_slip_items.qty_needed`), so a short dispatch counts even when every dispatched unit was accepted. Each AR line shows Requested, Received, Diff and Remarks, with a totals row; a negative Diff is printed in bold red. The Remarks cell carries the warehouse's short-dispatch reason and, when the shop also rejected part of the line, its variance reason after it (`reason · reason`). |
 | AR sign-off | The AR is generated when the shop confirms delivery, so it has no "Prepared by" line. It keeps the receiver's signature, time and account, and the footer says it was generated automatically. |
@@ -95,7 +95,7 @@ balance.
 
 ## Tests and verification
 
-`python -m unittest discover tests -v` → **384 tests, all passing** (Inventory, Requisition,
+`python -m unittest discover tests -v` → **509 tests, all passing** (Inventory, Requisition,
 Purchasing and Delivery screens plus the stock core).
 
 A full flow was also run by hand on PostgreSQL: shop RF → reserve → prepare TS → assign → load

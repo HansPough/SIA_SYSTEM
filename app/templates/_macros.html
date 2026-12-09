@@ -33,16 +33,13 @@
 {% else %}<p class="muted">{{ res.total }} row{{ '' if res.total == 1 else 's' }}</p>{% endif %}
 {%- endmacro %}
 
-{#- "You are signing as ..." box shown above every Sign button. Name and role come from the account. -#}
+{#- One line above every Sign button: the account's saved signature and the name it signs as. -#}
 {% macro signing_box() -%}
 {% set s = signer_info() %}
-<div class="signing-box">
-  <div class="signing-who">
-    {% if s.signature_data %}<img class="signature-img" src="{{ s.signature_data }}" alt="Your signature">{% else %}<span class="signing-blank"></span>{% endif %}
-    <div><span class="signing-label">Signing as</span><strong>{{ s.name }}</strong><small>{{ s.role_label }}</small></div>
-  </div>
-  {% if not s.signature_data %}<a class="signing-add" href="{{ url_for('auth.signature') }}">Add signature</a>{% endif %}
-</div>
+<p class="signing-line">
+  {% if s.signature_data %}<img class="signature-img" src="{{ s.signature_data }}" alt="Signature of {{ s.name }}">{% endif %}
+  <strong>{{ s.name }}</strong>{% if not s.signature_data %} <a href="{{ url_for('auth.signature') }}">Add signature</a>{% endif %}
+</p>
 {%- endmacro %}
 {#- Snooze: silent for a few days, the alert stays open. -#}
 {% macro snooze_form(action, small=False) -%}

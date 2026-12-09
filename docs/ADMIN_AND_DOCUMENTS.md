@@ -113,7 +113,7 @@ The button that sends or approves a form also signs it, in the same save. If sig
 The signer's **name and role always come from the logged-in account**: nothing is typed. A **signed line can never be
 replaced** (enforced in the app and by a database trigger). Each signature stores a SHA-256 fingerprint of the
 document content; if the document is changed afterwards, the page and PDF show a "changed after signing" warning.
-**Staff never sign**: they appear as "Prepared by / Received by" text and a manager signs.
+Warehouse staff never sign: they appear as "Prepared by" text and a manager signs. Shop staff sign the receipt when they accept a delivery.
 
 | Document | Line | Who | Signed by |
 |---|---|---|---|
@@ -125,7 +125,7 @@ document content; if the document is changed afterwards, the page and PDF show a
 | PO | Sent by | owner | **Sign & send PO** |
 | TS | Released by | warehouse manager | **Sign & release** |
 | TS | Driver | driver (no login) | **Driver signs** on the warehouse screen after loading (see below) |
-| TS, AR | Received by | shop manager | **Sign & confirm receipt** |
+| TS, AR | Received by | shop manager, shop staff | **Sign & confirm receipt** |
 | RM | Checked by | warehouse manager | signed on saving if the manager recorded it; otherwise **Documents to sign** |
 | DR | Prepared by, Noted by | warehouse manager, then owner | **Documents to sign** |
 
@@ -141,7 +141,7 @@ PDFs: `/documents/<TYPE>/<id>.pdf` (reportlab, built from the same data as the p
 
 ## My signature
 
-Owner, shop manager and warehouse manager open **My signature** to draw it once (mouse, pen, finger) or upload a photo
+Owner, shop manager, shop staff and warehouse manager open **My signature** to draw it once (mouse, pen, finger) or upload a photo
 of a signature on white paper. The image is checked and cleaned on the server (must be a real PNG/JPG with ink, white
 background removed, cropped, max 600x200). A manager with no drawn signature still signs; the PDF then shows the account
 name, role and time. The image is copied into the signature record when signing, so changing it later never alters

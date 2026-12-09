@@ -133,6 +133,15 @@ class AlertTests(Base):
         self.assertEqual((rows[0]["item_id"], rows[0]["current_qty"], rows[0]["rop"],
                           rows[0]["suggested_qty"]), (A, 0, 0, 20))
 
+    def test_item_without_a_rop_row_alerts_once_stock_is_gone(self):
+        """The stock screen calls it "Out of stock"; the restock alert must agree."""
+        self.be.execute("DELETE FROM item_location_settings WHERE item_id = :i AND location_id = :l",
+                        i=A, l=SHOP)
+        self.be.commit()
+        self.sell(10)
+        rows = self.alerts()
+        self.assertEqual([(x["item_id"], x["current_qty"]) for x in rows], [(A, 0)])
+
 
 class StockCountTests(Base):
     def test_count_sheet_creates_one_adjustment_for_differences_only(self):
