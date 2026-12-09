@@ -95,12 +95,12 @@ WHERE l.loc_type IN ('warehouse', 'shop')
 INSERT INTO suppliers
        (supplier_name, contact_person, email, phone, address, is_regular, is_active)
 VALUES
- ('Northern Tire Trading', 'Ana Cruz', 'ana@northerntire.example', '0917 555 0101',
-  'Batangas City', TRUE, TRUE),
- ('Metro Rubber Supply', 'Ben Santos', 'ben@metrorubber.example', '0918 555 0102',
-  'Quezon City', TRUE, TRUE),
- ('Highland Wheels Corp', 'Carla Reyes', 'carla@highlandwheels.example', '0919 555 0103',
-  'Baguio City', FALSE, TRUE)
+ ('Ram-Line Resources, Inc.', NULL, NULL, NULL,
+  'R. Castillo St., Brgy. Lapu-lapu, Agdao, Davao City 8000', TRUE, TRUE),
+ ('CLSABC Enterprises, Inc.', NULL, NULL, NULL,
+  'Osmeña St., Brgy. 31, Cagayan de Oro City, Misamis Oriental 9000', TRUE, TRUE),
+ ('Power Point Enterprises', NULL, NULL, NULL,
+  'Cagayan de Oro City', FALSE, TRUE)
 ON CONFLICT (supplier_name) DO UPDATE
 SET contact_person = EXCLUDED.contact_person, email = EXCLUDED.email,
     phone = EXCLUDED.phone, address = EXCLUDED.address,
@@ -110,14 +110,14 @@ SET contact_person = EXCLUDED.contact_person, email = EXCLUDED.email,
 INSERT INTO supplier_items (supplier_id, item_id, agreed_price, valid_from)
 SELECT s.id, i.id, 900 + ((i.id * 173) % 6000), DATE '2026-01-01'
 FROM suppliers s CROSS JOIN items i
-WHERE s.supplier_name = 'Northern Tire Trading' AND i.is_active
+WHERE s.supplier_name = 'Ram-Line Resources, Inc.' AND i.is_active
 ON CONFLICT (supplier_id, item_id, valid_from) DO UPDATE
 SET agreed_price = EXCLUDED.agreed_price, valid_to = NULL;
 
 INSERT INTO supplier_items (supplier_id, item_id, agreed_price, valid_from)
 SELECT s.id, i.id, (900 + ((i.id * 173) % 6000)) * 1.07, DATE '2026-01-01'
 FROM suppliers s CROSS JOIN items i
-WHERE s.supplier_name = 'Metro Rubber Supply' AND i.is_active
+WHERE s.supplier_name = 'CLSABC Enterprises, Inc.' AND i.is_active
 ON CONFLICT (supplier_id, item_id, valid_from) DO UPDATE
 SET agreed_price = EXCLUDED.agreed_price, valid_to = NULL;
 

@@ -99,12 +99,12 @@ ON CONFLICT (item_id, location_id) DO UPDATE SET rop = EXCLUDED.rop, max_level =
 -- Suppliers -----------------------------------------------------------------
 INSERT INTO suppliers (supplier_name, contact_person, email, phone, address, is_regular, is_active)
 VALUES
- ('Northern Tire Trading', 'Ana Cruz', 'ana@northerntire.example', '0917 555 0101',
-  'Ozamiz City', TRUE, TRUE),
- ('Metro Rubber Supply', 'Ben Santos', 'ben@metrorubber.example', '0918 555 0102',
-  'Quezon City', TRUE, TRUE),
- ('Highland Wheels Corp', 'Carla Reyes', 'carla@highlandwheels.example', '0919 555 0103',
-  'Baguio City', FALSE, TRUE)
+ ('Ram-Line Resources, Inc.', NULL, NULL, NULL,
+  'R. Castillo St., Brgy. Lapu-lapu, Agdao, Davao City 8000', TRUE, TRUE),
+ ('CLSABC Enterprises, Inc.', NULL, NULL, NULL,
+  'Osmeña St., Brgy. 31, Cagayan de Oro City, Misamis Oriental 9000', TRUE, TRUE),
+ ('Power Point Enterprises', NULL, NULL, NULL,
+  'Cagayan de Oro City', FALSE, TRUE)
 ON CONFLICT (supplier_name) DO UPDATE SET contact_person = EXCLUDED.contact_person,
     email = EXCLUDED.email, phone = EXCLUDED.phone, address = EXCLUDED.address,
     is_regular = EXCLUDED.is_regular, is_active = TRUE;
@@ -113,7 +113,7 @@ ON CONFLICT (supplier_name) DO UPDATE SET contact_person = EXCLUDED.contact_pers
 INSERT INTO supplier_items (supplier_id, item_id, agreed_price, valid_from, valid_to)
 SELECT s.id, i.id, 1200 + (i.id * 173) % 5500, DATE '2026-01-01', NULL
 FROM suppliers s JOIN items i ON TRUE
-WHERE s.supplier_name = 'Northern Tire Trading'
+WHERE s.supplier_name = 'Ram-Line Resources, Inc.'
   AND i.item_code IN ('TIR-0001','TIR-0002','TIR-0003','TIR-0004','TIR-0005','TIR-0006',
                       'TIR-0007','TIR-0008','TIR-0009','TIR-0010','TUB-0001','TUB-0002',
                       'TUB-0003','FLP-0001','FLP-0002','FLP-0003')
@@ -123,7 +123,7 @@ ON CONFLICT (supplier_id, item_id, valid_from) DO UPDATE SET agreed_price = EXCL
 INSERT INTO supplier_items (supplier_id, item_id, agreed_price, valid_from, valid_to)
 SELECT s.id, i.id, (1200 + (i.id * 173) % 5500) * 1.07, DATE '2026-01-01', NULL
 FROM suppliers s JOIN items i ON TRUE
-WHERE s.supplier_name = 'Metro Rubber Supply'
+WHERE s.supplier_name = 'CLSABC Enterprises, Inc.'
   AND i.item_code IN ('TIR-0001','TIR-0002','TIR-0003','TIR-0004','TIR-0005','TIR-0006',
                       'TIR-0007','TIR-0008','TIR-0009','TIR-0010','TUB-0001','TUB-0002',
                       'TUB-0003','FLP-0001','FLP-0002','FLP-0003')

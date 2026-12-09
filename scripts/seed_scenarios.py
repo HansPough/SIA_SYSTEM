@@ -182,21 +182,24 @@ def reset_database():
 
 def build_world():
     print("Building suppliers, drivers, vehicles and signatures ...")
-    suppliers = [("Highland Wheels Corp", "Ana Reyes", "ana@highlandwheels.example", "0919 555 0103", "Baguio City", True, True),
-                 ("Metro Rubber Supply", "Ben Cruz", "ben@metrorubber.example", "0918 555 0102", "Quezon City", True, True),
-                 ("Northern Tire Trading", "Carla Tan", "carla@northerntire.example", "0917 555 0101", "Batangas City", False, True),
-                 ("Pacific Tire Imports", "Dino Lim", "dino@pacifictire.example", "0921 555 0105", "Manila", False, False)]
+    suppliers = [("Ram-Line Resources, Inc.", None, None, None,
+                  "R. Castillo St., Brgy. Lapu-lapu, Agdao, Davao City 8000", True, True),
+                 ("CLSABC Enterprises, Inc.", None, None, None,
+                  "Osmeña St., Brgy. 31, Cagayan de Oro City, Misamis Oriental 9000", True, True),
+                 ("Power Point Enterprises", None, None, None,
+                  "Cagayan de Oro City", False, True)]
     for name, contact, email, phone, address, regular, active in suppliers:
         x("INSERT INTO suppliers (supplier_name, contact_person, email, phone, address, is_regular, is_active) "
           "VALUES (:n, :c, :e, :p, :a, :r, :act)",
           n=name, c=contact, e=email, p=phone, a=address, r=regular, act=active)
-    for name, phone, lic, active in (("Juan Dela Cruz", "0917-111-1111", "N01-23-456789", True),
-                                     ("Pedro Santos", "0918-222-2222", "N02-34-567890", True),
-                                     ("Mario Reyes (resigned)", "0919-333-3333", "N03-45-678901", False)):
+    for name, phone, lic, active in (("Rodel M. Sanchez", "0917-204-3388", "N01-24-118842", True),
+                                     ("Efren T. Dizon", "0918-337-2244", "N02-24-773190", True),
+                                     ("Joel A. Abella", "0920-556-9012", "N03-24-905517", True)):
         x("INSERT INTO drivers (full_name, contact_no, license_no, is_active) VALUES (:n, :p, :l, :a)",
           n=name, p=phone, l=lic, a=active)
-    for plate, vtype, active in (("ABC 1234", "Isuzu Elf 6-wheeler", True), ("XYZ 5678", "Toyota Hilux", True),
-                                 ("OLD 0001", "Retired truck", False)):
+    for plate, vtype, active in (("KAB 4521", "Isuzu Elf 6-wheeler", True),
+                                 ("KAC 7788", "Mitsubishi Canter 4-wheeler", True),
+                                 ("KAD 0912", "Toyota Hilux", True)):
         x("INSERT INTO vehicles (plate_no, vehicle_type, is_active) VALUES (:p, :t, :a)", p=plate, t=vtype, a=active)
 
 
@@ -249,7 +252,7 @@ def run(app):
 
     drivers = [r["id"] for r in q("SELECT id FROM drivers WHERE is_active ORDER BY id")]
     vehicles = [r["id"] for r in q("SELECT id FROM vehicles WHERE is_active ORDER BY id")]
-    S1, S2, S3 = sup("Highland Wheels Corp"), sup("Metro Rubber Supply"), sup("Northern Tire Trading")
+    S1, S2, S3 = sup("Ram-Line Resources, Inc."), sup("CLSABC Enterprises, Inc."), sup("Power Point Enterprises")
 
     # ---- helpers shared by the scenarios ----
     def rf(items_qty, action="submit_rf", remarks="Demo requisition"):
@@ -550,9 +553,9 @@ def run(app):
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_})
     # Choosing the suppliers creates their approved draft POs immediately.
     po_a, po_b = po_of(ref_id)
-    owner.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
+    whmgr.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
     note("PO", "PO SENT (waiting for goods)", po_a["po_no"], "whstaff", "Receiving from suppliers > Check goods")
-    note("PO", "PO READY to send (owner chose supplier)", po_b["po_no"], "owner", "Press 'Sign & send PO'")
+    note("PO", "PO READY to send (owner chose supplier)", po_b["po_no"], "whmgr", "Press 'Sign & send PO'")
 
     # P7: partly ordered: one item open
     ref_id, ref_no, its = ref(3)
@@ -583,11 +586,11 @@ def run(app):
         qid = quote(ref_id, S1, [(i, qty, price, 7) for i in its])
         choose(ref_id, {i["id"]: "q:%d" % qid for i in its})
         po = po_of(ref_id)[0]
-        owner.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
+        whmgr.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
         return ref_id, ref_no, po
 
     receipts = [0]
-    carriers = ["Mang Lito (driver)", "Rey Santos (helper)", "Highland truck 2", ""]
+    carriers = ["Rodel Sanchez (driver)", "Efren Dizon (helper)", "Canter truck", ""]
 
     def receive(actor, po, delivered=None, rejected=None, reason=""):
         items = q("SELECT id, qty_ordered, qty_received FROM purchase_order_items WHERE po_id = :p ORDER BY id", p=po["id"])
@@ -642,8 +645,8 @@ def run(app):
 
     # a cancelled PO frees its items
     ref_id, ref_no, po = full_po(qty=15)
-    whmgr.post("/purchasing/po/%d/cancel" % po["id"], {"cancel_reason": "Supplier cannot deliver in time"}, "cancel PO")
-    note("PO", "PO cancelled (REF can be re-ordered)", po["po_no"], "whmgr", "Open the REF: the item needs a supplier again")
+    owner.post("/purchasing/po/%d/cancel" % po["id"], {"cancel_reason": "Supplier cannot deliver in time"}, "cancel PO")
+    note("PO", "PO cancelled (REF can be re-ordered)", po["po_no"], "owner", "Open the REF: the item needs a supplier again")
 
     # owner rejected a supplier's price
     ref_id, ref_no, its = ref(2)
@@ -652,7 +655,7 @@ def run(app):
     q3_ = quote(ref_id, S3, [(its[1], 20, 1320, 7)])
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_}, pending=True)
     mine = [r["id"] for r in q("SELECT id FROM purchase_approvals WHERE ref_id = :r ORDER BY id", r=ref_id)]
-    d = {"remarks": "Highland price is too high", "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": ""}
+    d = {"remarks": "This price is too high", "expected_date": (TODAY + dt.timedelta(days=10)).isoformat(), "terms": ""}
     for aid in mine:
         s_id = q1("SELECT supplier_id FROM purchase_approvals WHERE id = :a", a=aid)["supplier_id"]
         d["decision_%d" % aid] = "reject" if s_id == S1 else "approve"
