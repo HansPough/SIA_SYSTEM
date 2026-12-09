@@ -21,6 +21,43 @@ repair shop.
 - **Warehouse:** 5R2X+P8H, Valconcha, Ozamiz City, Misamis Occidental
 - **Phone:** (088) 521-1749 · +63 948 803 3569 · +63 917 158 3202 · (088) 521-0048
 
+## Start fresh (new machine or new database)
+
+The short path. Skip to the detailed sections below if something fails.
+
+```powershell
+# 1. Python environment
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. Settings: copy the example, then edit .env
+copy .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"   # paste into SECRET_KEY
+#   DATABASE_URL=postgresql+psycopg2://postgres:YOUR_PASSWORD@localhost:5432/inventory_db
+#   SECRET_KEY=<the 64-character value>
+#   DEV_LOGIN=0
+
+# 3. Empty database + base data
+createdb -U postgres inventory_db
+psql -U postgres -d inventory_db -v ON_ERROR_STOP=1 -f database/schema.sql
+psql -U postgres -d inventory_db -v ON_ERROR_STOP=1 -f database/seed_items.sql
+psql -U postgres -d inventory_db -v ON_ERROR_STOP=1 -f database/seed_users.sql
+
+# 4. Choose the data:
+#    A. demo for a presentation (all 40 scenarios, every document state)
+python scripts/seed_scenarios.py --reset --yes
+#    B. clean full dataset instead (416 items, complete stock/ROP/suppliers)
+# psql -U postgres -d inventory_db -v ON_ERROR_STOP=1 -f database/seed_full_test.sql
+# python scripts/seed_alerts.py
+
+# 5. Run
+python run.py     # http://127.0.0.1:5000
+```
+
+Demo accounts: `owner`, `whmgr`, `whstaff`, `shopmgr`, `shopstaff`, password `changeme`.
+The scenario guide is written to `instance/scenario_guide.md`.
+
 ## Run it (Windows PowerShell)
 
 ```powershell
