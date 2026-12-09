@@ -550,9 +550,9 @@ def run(app):
     choose(ref_id, {its[0]["id"]: "q:%d" % q1_, its[1]["id"]: "q:%d" % q3_})
     # Choosing the suppliers creates their approved draft POs immediately.
     po_a, po_b = po_of(ref_id)
-    owner.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
+    whmgr.post("/purchasing/po/%d" % po_a["id"], {"action": "mark_sent"}, "send PO")
     note("PO", "PO SENT (waiting for goods)", po_a["po_no"], "whstaff", "Receiving from suppliers > Check goods")
-    note("PO", "PO READY to send (owner chose supplier)", po_b["po_no"], "owner", "Press 'Sign & send PO'")
+    note("PO", "PO READY to send (owner chose supplier)", po_b["po_no"], "whmgr", "Press 'Sign & send PO'")
 
     # P7: partly ordered: one item open
     ref_id, ref_no, its = ref(3)
@@ -583,7 +583,7 @@ def run(app):
         qid = quote(ref_id, S1, [(i, qty, price, 7) for i in its])
         choose(ref_id, {i["id"]: "q:%d" % qid for i in its})
         po = po_of(ref_id)[0]
-        owner.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
+        whmgr.post("/purchasing/po/%d" % po["id"], {"action": "mark_sent"}, "send PO")
         return ref_id, ref_no, po
 
     receipts = [0]
@@ -642,8 +642,8 @@ def run(app):
 
     # a cancelled PO frees its items
     ref_id, ref_no, po = full_po(qty=15)
-    whmgr.post("/purchasing/po/%d/cancel" % po["id"], {"cancel_reason": "Supplier cannot deliver in time"}, "cancel PO")
-    note("PO", "PO cancelled (REF can be re-ordered)", po["po_no"], "whmgr", "Open the REF: the item needs a supplier again")
+    owner.post("/purchasing/po/%d/cancel" % po["id"], {"cancel_reason": "Supplier cannot deliver in time"}, "cancel PO")
+    note("PO", "PO cancelled (REF can be re-ordered)", po["po_no"], "owner", "Open the REF: the item needs a supplier again")
 
     # owner rejected a supplier's price
     ref_id, ref_no, its = ref(2)
