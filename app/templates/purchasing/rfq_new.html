@@ -56,8 +56,7 @@
 
 {{ m.signing_box() }}
 <div class="actions">
-  <span class="spacer"></span>
-  <button type="submit" name="action" value="send_rfq_by_email" class="btn primary">Sign &amp; create RFQ</button>
+  <button type="submit" name="action" value="send_rfq_by_email" class="btn primary">Sign &amp; send RFQ</button>
   <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 </div>
 </form>

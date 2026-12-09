@@ -10,7 +10,7 @@
   <div><dt>REF no.</dt><dd><a href="{{ url_for('purchasing.ref_detail', ref_id=appr.ref_id) }}">{{ appr.ref_no }}</a></dd></div>
   <div><dt>Suppliers</dt><dd>{{ appr.batch|length }}</dd></div>
   <div><dt>Total</dt><dd><strong>{{ appr.batch_total|peso }}</strong></dd></div>
-  <div><dt>Submitted by</dt><dd>{{ appr.submitted_by_name }}, {{ (appr.submitted_at|string)[:10] }}</dd></div>
+  <div><dt>Submitted by</dt><dd>{{ appr.submitted_by_name }}, {{ (appr.submitted_at|string)[:16] }}</dd></div>
 </dl>
 </div>
 
@@ -99,8 +99,7 @@
 <div class="card">
 <div class="grid">
   {{ m.field('Due date', 'expected_date', 'date',
-             value=f.get('expected_date', appr.suggested_expected or ''),
-             help='today + supplier lead time' if appr.suggested_expected else 'used on every PO you approve') }}
+             value=f.get('expected_date', appr.suggested_expected or '')) }}
   {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 {{ m.signing_box() }}

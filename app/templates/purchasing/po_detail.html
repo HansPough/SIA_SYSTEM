@@ -26,15 +26,29 @@
   <li><span class="when">{{ e.when }}</span><span class="what">{{ e.what }}</span><span class="who">{{ e.who }}</span></li>
   {% else %}<li class="muted">No events yet.</li>{% endfor %}
 </ul>
+{% if receipts %}
+<h2>Receiving memos</h2>
+<ul class="timeline">
+  {% for rm in receipts %}
+  <li><span class="when">{{ (rm.created_at|string)[:16] }}</span>
+    <span class="what"><a href="{{ url_for('delivery.receiving_detail', rm_id=rm.id) }}">{{ rm.rm_no }}</a></span>
+    <span class="who">{{ rm.received_by_name }} &middot; {{ rm.qty_accepted }} accepted{% if rm.dr_no %} &middot; <a href="{{ url_for('delivery.discrepancy_detail', report_id=rm.dr_id) }}">{{ rm.dr_no }}</a>{% endif %}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
 </details>
 </aside>
 </div>
-<div class="actions">
-  {% if po.status == 'draft' and current_role == 'warehouse_manager' %}
-  <form method="post">
+{% if po.status == 'draft' and current_role == 'warehouse_manager' %}
+<form method="post" class="card">
+  {{ m.signing_box() }}
+  <div class="actions">
     <button type="submit" name="action" value="mark_sent" class="btn primary">Sign &amp; send PO</button>
-  </form>
-  {% endif %}
+    <a class="btn ghost" href="{{ url_for('purchasing.po_list') }}">Back</a>
+  </div>
+</form>
+{% else %}
+<div class="actions">
   {% if po.status == 'draft' and current_role == 'owner' %}
   <a class="btn secondary" href="{{ url_for('purchasing.po_edit', po_id=po.id) }}">Edit PO</a>
   {% endif %}
@@ -46,4 +60,5 @@
   {% endif %}
   <a class="btn ghost" href="{{ url_for('purchasing.po_list') }}">Back</a>
 </div>
+{% endif %}
 {% endblock %}

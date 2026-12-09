@@ -853,7 +853,17 @@ def list_rf_queue(warehouse_id, q="", status="", page=1):
             "(SELECT t.status FROM transfer_slips t WHERE t.rf_id = r.id "
             " AND t.status IN ('draft', 'assigned', 'loaded', 'in_transit') ORDER BY t.id LIMIT 1) AS active_transfer_status, "
             "(SELECT COUNT(*) FROM reservations rs JOIN requisition_items x ON x.id = rs.rf_item_id "
-            " WHERE x.rf_id = r.id AND rs.status = 'reserved') AS n_reserved ")
+            " WHERE x.rf_id = r.id AND rs.status = 'reserved') AS n_reserved, "
+            "(SELECT COALESCE(SUM(ti.qty_released), 0) FROM transfer_slip_items ti "
+            " JOIN transfer_slips t ON t.id = ti.ts_id WHERE t.rf_id = r.id "
+            " AND t.released_at IS NOT NULL) AS qty_sent, "
+            "(SELECT t.id FROM transfer_slips t WHERE t.rf_id = r.id AND t.released_at IS NOT NULL "
+            " ORDER BY t.id DESC LIMIT 1) AS last_ts_id, "
+            "(SELECT t.ts_no FROM transfer_slips t WHERE t.rf_id = r.id AND t.released_at IS NOT NULL "
+            " ORDER BY t.id DESC LIMIT 1) AS last_ts_no, "
+            "(SELECT t.status FROM transfer_slips t WHERE t.rf_id = r.id AND t.released_at IS NOT NULL "
+            " ORDER BY t.id DESC LIMIT 1) AS last_ts_status, "
+            "(SELECT COUNT(*) FROM transfer_slips t WHERE t.rf_id = r.id AND t.released_at IS NOT NULL) AS n_ts ")
     res = _paged("SELECT COUNT(*) AS n " + frm + where, cols + frm + where + " ORDER BY r.id", page, **p)
     for row in res["rows"]:
         _queue_stage(row)

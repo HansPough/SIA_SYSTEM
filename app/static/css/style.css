@@ -113,6 +113,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .nav-group > summary .chev { margin-left: auto; transition: transform .15s; }
 .nav-group[open] > summary .chev { transform: rotate(90deg); }
 .nav-group > summary .nav-badge { margin-left: auto; }
+.nav-group[open] > summary .nav-badge { display: none; }
 .nav-group > summary .nav-badge + .chev { margin-left: 8px; }
 .nav-group[open] > summary { color: var(--ink); }
 .nav-group.has-active > summary { color: var(--ink); background: #f1f2f4; }
@@ -120,7 +121,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .nav-items .nav-link { min-height: 36px; font-weight: 500; font-size: 13px; }
 .nav-items .nav-link.active { font-weight: 700; }
 .nav-badge { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-grid; place-items: center;
-  background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; }
+  background: var(--warn); color: #fff; font-size: 11px; font-weight: 700; }
 .nav-link.active .nav-badge { background: #fff; color: var(--ink); }
 .nav-dash { margin-bottom: 4px; }
 
@@ -434,6 +435,11 @@ table.data.doc-items th, table.data.doc-items td { padding-left: 10px; padding-r
 .sign-space { height: 30px; }
 .sign-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .sign-form input { max-width: 170px; padding: 5px 7px; font-size: 12px; }
+/* A signature line on a document: the pad fills the column and the button sits under it,
+   never floating beside/over the pad. */
+.sign-box .sign-form { display: block; margin-top: 10px; }
+.sign-box .sign-form .signing-pad { max-width: 100%; }
+.sign-box .sign-form .btn { margin-top: 8px; }
 @media print {
   /* a printed page is narrow, but it is not a phone: keep the two-column document layout */
   .doc-parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
@@ -450,6 +456,15 @@ table.data.doc-items th, table.data.doc-items td { padding-left: 10px; padding-r
 
 /* ---------- signing ---------- */
 .signing-line { margin: 12px 0; max-width: 560px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.signing-pad { max-width: 560px; margin: 6px 0 4px; padding: 10px 12px; border: 1.5px dashed #b8c4d2;
+  border-radius: 10px; background: #fbfcfe; }
+.signing-pad-head { font-size: 12px; color: var(--muted); }
+.signing-pad-head strong { color: var(--ink); font-size: 13px; }
+.signing-pad-body { min-height: 46px; display: flex; align-items: center; margin: 6px 0; }
+.signing-pad-body .signature-img { margin: 0; max-height: 42px; }
+.signing-empty { font-size: 12px; font-style: italic; color: var(--muted); }
+.signing-pad-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--muted); }
 .signing-line .signature-img { margin: 0; max-height: 34px; }
 .signing-line .muted { color: var(--muted); }
 .sign-form .signing-line { flex: 1 1 100%; margin: 0; }

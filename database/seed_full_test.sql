@@ -95,11 +95,11 @@ WHERE l.loc_type IN ('warehouse', 'shop')
 INSERT INTO suppliers
        (supplier_name, contact_person, email, phone, address, is_regular, is_active)
 VALUES
- ('Ram-Line Resources, Inc.', NULL, NULL, NULL,
+ ('Ram-Line Resources, Inc.', 'Jomar Delos Santos', NULL, NULL,
   'R. Castillo St., Brgy. Lapu-lapu, Agdao, Davao City 8000', TRUE, TRUE),
- ('CLSABC Enterprises, Inc.', NULL, NULL, NULL,
+ ('CLSABC Enterprises, Inc.', 'Liza Tan', NULL, NULL,
   'Osmeña St., Brgy. 31, Cagayan de Oro City, Misamis Oriental 9000', TRUE, TRUE),
- ('Power Point Enterprises', NULL, NULL, NULL,
+ ('Power Point Enterprises', 'Rico Villanueva', NULL, NULL,
   'Cagayan de Oro City', FALSE, TRUE)
 ON CONFLICT (supplier_name) DO UPDATE
 SET contact_person = EXCLUDED.contact_person, email = EXCLUDED.email,

@@ -554,6 +554,14 @@ class SupplierReceivingTests(Base):
         self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM discrepancy_reports")["n"], 0)
         self.assertEqual(self.be.one("SELECT qty_received FROM purchase_order_items WHERE id = 1")["qty_received"], 10)
 
+    def test_a_received_po_stays_listed_and_opens_its_memo(self):
+        self.receive_po()
+        page = self.c.get("/delivery/receiving").get_data(as_text=True)
+        self.assertIn("PO-2026-9001", page)
+        rm = self.be.one("SELECT id FROM goods_receipts")
+        self.assertIn('href="/delivery/receiving/rm/%d"' % rm["id"], page)
+        self.assertEqual(self.c.get("/delivery/receiving/rm/%d" % rm["id"]).status_code, 200)
+
     def test_short_and_rejected_create_a_discrepancy(self):
         r = self.receive_po(b=(4, 3, 1, "damaged casing"))
         self.assertEqual(r.status_code, 302)

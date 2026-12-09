@@ -271,7 +271,8 @@ class DocumentTests(Base):
         r = self.c.post("/delivery/transfers/1/release", data={}, follow_redirects=True)
         self.assertIn("The driver has not signed yet", r.get_data(as_text=True))
         self.assertEqual(self.be.one("SELECT status FROM transfer_slips")["status"], "loaded")
-        self.assertEqual([x["slot"] for x in self.sigs("TS")], ["prepared_by"])  # only the preparer
+        self.assertEqual({x["slot"] for x in self.sigs("TS")},                  # preparer + loader
+                         {"prepared_by", "loaded_by"})
 
     def test_manager_can_release_with_a_written_reason_and_it_is_kept(self):
         self.prepare(); self.assign(); self.load()
@@ -412,7 +413,7 @@ class DocumentTests(Base):
         page = self.c.get("/purchasing/po/1").get_data(as_text=True)
         for text in ("Ship from", "Ship to", "Date issued", "Due date", "Part no.", "Size", "Brand",
                      "Unit cost", "Total PO amount", "1 Port Road", "2 Depot Ave", "12R22.5", "AL505",
-                     "Approved by (Owner)", "Sent to supplier by (Warehouse)"):
+                     "Approved by (Owner)", "Prepared by (Warehouse)"):
             self.assertIn(text, page)
         self.assertNotIn("Deliver to", page)
         pdf = self.c.get("/documents/PO/1.pdf").get_data()
@@ -520,12 +521,12 @@ class DocumentTests(Base):
         self.assertLessEqual(img.size[1], 200)
         self.assertLess(img.getchannel("A").getextrema()[0], 10)       # transparent where the paper was
 
-    def test_warehouse_staff_have_no_signature_page(self):
+    def test_warehouse_staff_can_save_their_loading_signature_too(self):
         self.login("whstaff")
-        self.assertEqual(self.c.get("/signature").status_code, 403)
-        self.login("shopstaff")
         self.assertEqual(self.c.get("/signature").status_code, 200)
         self.assertIn("My signature", self.c.get("/").get_data(as_text=True))
+        self.login("shopstaff")
+        self.assertEqual(self.c.get("/signature").status_code, 200)
 
     def test_company_name_is_spelled_like_the_logo(self):
         self.login("owner")

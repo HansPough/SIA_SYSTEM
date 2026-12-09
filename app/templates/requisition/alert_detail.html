@@ -10,8 +10,7 @@
   <div><dt>Shop</dt><dd>{{ alert.shop }} &mdash; {{ alert.shop_name }}</dd></div>
   <div><dt>Created</dt><dd>{{ (alert.created_at|string)[:16] }}</dd></div>
   <div><dt>Closed</dt><dd>{{ (alert.closed_at|string)[:16] if alert.closed_at else '–' }}</dd></div>
-  {% if alert.dismissed_reason %}<div><dt>Dismissed because</dt><dd>{{ alert.dismissed_reason }}</dd></div>{% endif %}
-</dl>
+  </dl>
 
 <h2>Items</h2>
 <div class="table-wrap"><table class="data">
@@ -31,10 +30,10 @@
 {% if alert.rfs %}
 <h2>Requisition forms from this alert</h2>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>RF no.</th><th>Created</th><th>Status</th><th></th></tr></thead>
+<thead><tr><th>RF no.</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
 {% for r in alert.rfs %}
-<tr><td class="nowrap">{{ r.rf_no }}</td><td>{{ (r.created_at|string)[:10] }}</td>
+<tr><td class="nowrap">{{ r.rf_no }}</td><td>{{ (r.created_at|string)[:16] }}</td>
 <td>{{ m.status(r.status) }}</td>
 <td><a class="btn small" href="{{ url_for('requisition.rf_detail', rf_id=r.id) }}">Open</a></td></tr>
 {% endfor %}

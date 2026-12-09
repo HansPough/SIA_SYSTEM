@@ -10,8 +10,7 @@
   <div><dt>Warehouse</dt><dd>{{ alert.warehouse }} &mdash; {{ alert.warehouse_name }}</dd></div>
   <div><dt>Created</dt><dd>{{ (alert.created_at|string)[:16] }}</dd></div>
   <div><dt>Closed</dt><dd>{{ (alert.closed_at|string)[:16] if alert.closed_at else '–' }}</dd></div>
-  {% if alert.dismissed_reason %}<div><dt>Dismissed because</dt><dd>{{ alert.dismissed_reason }}</dd></div>{% endif %}
-</dl>
+  </dl>
 
 <h2>Items</h2>
 <div class="table-wrap"><table class="data">
@@ -31,10 +30,10 @@
 {% if alert.refs %}
 <h2>Replenishment forms from this alert</h2>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>REF no.</th><th>Created</th><th>Status</th><th></th></tr></thead>
+<thead><tr><th>REF no.</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
 {% for r in alert.refs %}
-<tr><td class="nowrap">{{ r.ref_no }}</td><td>{{ (r.created_at|string)[:10] }}</td>
+<tr><td class="nowrap">{{ r.ref_no }}</td><td>{{ (r.created_at|string)[:16] }}</td>
 <td>{{ m.status(r.status) }}</td>
 <td><a class="btn small" href="{{ url_for('purchasing.ref_detail', ref_id=r.id) }}">Open</a></td></tr>
 {% endfor %}
@@ -44,9 +43,7 @@
 
 <div class="actions">
   {% if alert.status == 'active' %}
-  {% if existing_ref %}
-  <a class="btn primary" href="{{ url_for('purchasing.ref_detail', ref_id=existing_ref.id) }}">Open {{ existing_ref.ref_no }}</a>
-  {% else %}
+  {% if not existing_ref %}
   <a class="btn primary" href="{{ url_for('purchasing.ref_new', alert_id=alert.id) }}">Create REF</a>
   {% endif %}
   <span class="spacer"></span>

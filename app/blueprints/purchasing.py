@@ -3,6 +3,7 @@ from itertools import zip_longest
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from ..roles import roles_required
 from .. import inventory_service as inv
+from .. import delivery_ops as dop
 from .. import document_ops as docs
 from .. import purchasing_ops as pur
 from ..inventory_service import InventoryError
@@ -94,36 +95,6 @@ def alert_wake(alert_id):
         flash("%s is active again." % no, "success")
     return redirect(url_for("purchasing.alert_detail", alert_id=alert_id))
 
-
-@bp.route("/alerts/<int:alert_id>/dismiss", methods=["GET", "POST"])
-@roles_required("warehouse_manager")
-def alert_dismiss(alert_id):
-    user = current_user()
-    loc = _own_location(user)
-    if loc is None:
-        return redirect(url_for("dashboard.index"))
-    alert = pur.get_alert(alert_id, loc)
-    if alert is None:
-        return render_template("404.html"), 404
-    if alert["status"] != "active":
-        flash("This alert is already %s." % alert["status"], "error")
-        return redirect(url_for("purchasing.alert_detail", alert_id=alert_id))
-    if request.method == "POST":
-        try:
-            no = pur.dismiss_alert(user, alert_id, request.form.get("dismissed_reason"))
-            inv.commit()
-        except InventoryError as e:
-            inv.rollback()
-            flash(str(e), "error")
-        else:
-            flash("Alert %s was dismissed." % no, "success")
-            return redirect(url_for("purchasing.alert_list"))
-    return render_template("purchasing/alert_dismiss.html", alert=alert, f=request.form)
-
-
-# ---------------------------------------------------------------------
-# REF (replenishment form)
-# ---------------------------------------------------------------------
 
 @bp.route("/ref")
 @roles_required("warehouse_manager", "owner")
@@ -375,14 +346,30 @@ def ref_compare(ref_id):
 # Owner approval
 # ---------------------------------------------------------------------
 
+@bp.route("/choose-suppliers")
+@roles_required("owner")
+def choose_suppliers():
+    """The owner's task list: RFQs whose replies are closed and have a usable price."""
+    return render_template("purchasing/choose_suppliers.html", refs=pur.list_refs_to_choose())
+
+
 @bp.route("/approvals")
 @roles_required("owner", "warehouse_manager")
 def approval_list():
     user = current_user()
+    return render_template("purchasing/approval_list.html",
+                           refs_to_approve=pur.list_refs_to_approve(user))
+
+
+@bp.route("/supplier-choices")
+@roles_required("owner", "warehouse_manager")
+def supplier_choices():
+    """The result of the bidding: the supplier/price chosen for each REF line.
+    POs are created at the same time, so this is award history, not a to-do."""
+    user = current_user()
     res = pur.list_approvals(user, request.args.get("decision", ""),
                              request.args.get("q", ""), _page())
-    return render_template("purchasing/approval_list.html", res=res, f=request.args,
-                           refs_to_approve=pur.list_refs_to_approve(user))
+    return render_template("purchasing/supplier_choices.html", res=res, f=request.args)
 
 
 @bp.route("/approvals/<int:approval_id>", methods=["GET", "POST"])
@@ -465,7 +452,7 @@ def po_detail(po_id):
     if request.method == "POST" and request.form.get("action") == "mark_sent":
         try:
             po_no = pur.mark_po_sent(user, po_id)
-            docs.sign_on_action(user, "PO", po_id, "sent_by")
+            docs.sign_on_action(user, "PO", po_id, "prepared_by")
             inv.commit()
         except InventoryError as e:
             inv.rollback()
@@ -473,7 +460,8 @@ def po_detail(po_id):
         else:
             flash("%s sent." % po_no, "success")
         return redirect(url_for("purchasing.po_detail", po_id=po_id))
-    return render_template("purchasing/po_detail.html", po=po)
+    return render_template("purchasing/po_detail.html", po=po,
+                           receipts=dop.receiving_memos_for_po(po_id, user))
 
 
 @bp.route("/po/<int:po_id>/edit", methods=["GET", "POST"])

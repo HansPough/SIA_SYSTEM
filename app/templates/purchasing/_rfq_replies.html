@@ -1,6 +1,6 @@
 {#- How each RFQ is going: one row per supplier, every fact in its own column.
     Needs: rounds (purchasing_ops._rfq_round), ref_id, can_quote, and optionally copies / picked.
-    copies=True adds the per-supplier "Copy" and "PDF" links (the RFQ page); picked marks the open copy. -#}
+    copies=True adds the per-supplier "View" link and contact (the RFQ page); picked marks the open copy. -#}
 {% macro replies_table(round, ref_id, can_quote, copies=False, picked=None) %}
 <table class="rr-table">
   <caption class="sr-only">Suppliers asked to quote on {{ round.rfq_no }}</caption>
@@ -24,7 +24,6 @@
     {% if copies or can_quote %}<td class="rr-actions">
       {% if copies %}
       <a class="btn small" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=round.rfq_id, supplier=s.supplier_id) }}">View</a>
-      <a class="btn small" href="{{ url_for('documents.pdf', doc_type='RFQ', doc_id=round.rfq_id, supplier=s.supplier_id) }}" download>PDF</a>
       {% endif %}
       {% if can_quote %}<a class="btn small {{ 'secondary' if s.replied_at else 'primary' }}" href="{{ url_for('purchasing.quotation_new', ref_id=ref_id, supplier_id=s.supplier_id) }}">{{ 'Edit reply' if s.replied_at else 'Record reply' }}</a>{% endif %}
     </td>{% endif %}

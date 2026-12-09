@@ -120,6 +120,9 @@ def esc(value):
     return html.escape(str(value), quote=True)
 
 
+PAGE_OF = {t: p[0] for p in PAGES for col in p[4] for t in col}
+
+
 def build_page(num, title, fill, stroke, columns, tables):
     ncols = len(columns)
     card_w = (PAGE_W - 2 * MARGIN - GAP * (ncols - 1)) // ncols
@@ -148,7 +151,7 @@ def build_page(num, title, fill, stroke, columns, tables):
         '<mxCell id="legend" value="%s" style="text;html=1;align=right;verticalAlign=middle;'
         'fontSize=10;fontColor=#666666;" vertex="1" parent="1">'
         '<mxGeometry x="770" y="%d" width="280" height="22" as="geometry"/></mxCell>'
-        % (esc("PK primary key \u00b7 FK foreign key \u00b7 crow's foot = many"), TITLE_Y))
+        % (esc("PK primary key \u00b7 FK foreign key \u00b7 crow's foot = many \u00b7 FK\u2192p.N = table on page N"), TITLE_Y))
 
     # tables
     for name in [n for col in columns for n in col]:
@@ -171,14 +174,15 @@ def build_page(num, title, fill, stroke, columns, tables):
                 '<mxGeometry y="%d" width="%d" height="%d" as="geometry"/></mxCell>'
                 % (rid, tid, ry, w, row_h))
             is_pk = c["name"] in t["pk"]
-            is_fk = any(fc == c["name"] for fc, _p in t["fks"])
+            fk_parent = next((p for fc, p in t["fks"] if fc == c["name"]), None)
+            is_fk = fk_parent is not None
             badge = ""
             if is_pk and is_fk:
                 badge = "PK, FK"
             elif is_pk:
                 badge = "PK"
             elif is_fk:
-                badge = "FK"
+                badge = "FK" if fk_parent in place else "FK\u2192p.%s" % PAGE_OF.get(fk_parent, "?")
             label = esc("<b>%s</b>" % c["name"]) if is_pk else esc(c["name"])
             left_w = int(w * 0.60)
             cells.append(
@@ -218,11 +222,11 @@ def build_page(num, title, fill, stroke, columns, tables):
                 sx = ex_ = 1 if py < cy else 0
             edges += 1
             cells.append(
-                '<mxCell id="e_%s_%d" style="edgeStyle=entityRelationEdgeStyle;rounded=0;html=1;'
-                'jumpStyle=arc;jumpSize=6;'
-                'startArrow=ERmandOne;startFill=1;endArrow=ERmany;endFill=0;strokeColor=#555555;'
-                'exitX=%s;exitY=%.4f;entryX=%s;entryY=%.4f;" edge="1" parent="1" source="t_%s" '
-                'target="t_%s"><mxGeometry relative="1" as="geometry"/></mxCell>'
+                '<mxCell id="e_%s_%d" style="edgeStyle=entityRelationEdgeStyle;rounded=1;html=1;'
+                'jumpStyle=arc;jumpSize=8;strokeWidth=1.4;'
+                'startArrow=ERmandOne;startFill=1;startSize=7;endArrow=ERmany;endFill=0;endSize=7;'
+                'strokeColor=#4b5563;exitX=%s;exitY=%.4f;entryX=%s;entryY=%.4f;" edge="1" parent="1" '
+                'source="t_%s" target="t_%s"><mxGeometry relative="1" as="geometry"/></mxCell>'
                 % (name, pi, sx, py2, ex_, ey, parent, name))
 
     # footer: cross-page foreign keys
@@ -277,6 +281,10 @@ def main():
         % "".join(diagrams), encoding="utf-8")
     print("wrote %s: %d tables, %d pages, %d same-page edges"
           % (OUT.relative_to(ROOT), len(tables), len(PAGES), total_edges))
+    downloads = Path.home() / "Downloads" / "3t tire supply erd (1) - current.drawio"
+    if downloads.parent.exists():
+        downloads.write_text(OUT.read_text(encoding="utf-8"), encoding="utf-8")
+        print("copied to %s" % downloads)
 
 
 if __name__ == "__main__":

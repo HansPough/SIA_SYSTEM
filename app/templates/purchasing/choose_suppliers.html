@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Choose suppliers{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Choose suppliers</h1></div>
+<div class="card">
+<p class="muted">RFQs whose replies are closed (or past the deadline) and have at least one usable
+  price. Choose the supplier for each line; <strong>Create PO</strong> then makes the PO.</p>
+{% if refs %}
+<div class="table-wrap"><table class="data">
+<thead><tr><th>REF no.</th><th>Warehouse</th><th class="num">Items</th><th>Submitted</th><th>Actions</th></tr></thead>
+<tbody>
+{% for r in refs %}
+<tr><td class="nowrap">{{ r.ref_no }}</td><td>{{ r.warehouse }}</td>
+<td class="num">{{ r.n_items }}</td><td class="nowrap">{{ (r.submitted_at|string)[:16] }}</td>
+<td><a class="btn small primary" href="{{ url_for('purchasing.ref_compare', ref_id=r.id) }}">Choose suppliers</a></td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+{% else %}
+<p class="muted">No RFQs are waiting for a supplier choice.</p>
+{% endif %}
+</div>
+{% endblock %}

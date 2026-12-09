@@ -9,6 +9,7 @@
 <div class="cards">
   <a class="tile" href="{{ url_for('documents.to_sign') }}"><h3>To sign</h3><p>{{ to_sign }} waiting</p></a>
   <a class="tile" href="{{ url_for('purchasing.approval_list', decision='pending') }}"><h3>Approvals</h3><p>{{ dash.pending_approvals if dash else 0 }} waiting</p></a>
+{% if dash and dash.refs_to_choose %}<a class="tile" href="{{ url_for('purchasing.choose_suppliers') }}"><h3>Choose supplier</h3><p>{{ dash.refs_to_choose }} REF(s) ready</p></a>{% endif %}
   <a class="tile" href="{{ url_for('requisition.rf_list') }}"><h3>Requisitions</h3><p>{{ dash.open_rfs if dash else 0 }} open</p></a>
   <a class="tile" href="{{ url_for('purchasing.ref_list') }}"><h3>Replenishments</h3><p>{{ dash.open_refs if dash else 0 }} open</p></a>
   <a class="tile" href="{{ url_for('purchasing.po_list') }}"><h3>Purchase orders</h3><p>{{ dash.open_pos if dash else 0 }} open</p></a>

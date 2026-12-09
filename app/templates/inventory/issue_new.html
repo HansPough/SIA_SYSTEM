@@ -14,7 +14,7 @@
 </div>
 <h2>Items</h2>
 <div class="table-wrap"><table class="data lines" id="lines">
-<thead><tr><th>Item (stock here)</th><th>On hand</th><th>Quantity</th><th></th></tr></thead>
+<thead><tr><th>Item (stock here)</th><th>On hand</th><th>Quantity</th><th>Actions</th></tr></thead>
 <tbody>
 <tr class="line-row"><td><select name="item_id[]" data-fill-onhand><option value="">-- select --</option>{% for i in items %}<option value="{{ i.id }}" data-onhand="{{ i.on_hand }}" data-available="{{ i.on_hand - i.reserved }}">{{ i.item_name }} ({{ i.on_hand }})</option>{% endfor %}</select></td><td><input type="number" name="on_hand[]" readonly></td><td><input type="number" min="1" name="qty[]"></td><td><button type="button" class="btn small ghost" data-remove-row>Remove</button></td></tr>
 </tbody>

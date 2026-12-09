@@ -41,7 +41,7 @@
 {% set posted_qtys = f.getlist('qty_actual[]') %}
 <div class="table-wrap"><table class="data count-table" data-allow-empty>
 <colgroup><col><col class="w-onhand"><col class="w-qty"><col class="w-act"></colgroup>
-<thead><tr><th>Item</th><th class="num">On hand</th><th class="num">Counted</th><th></th></tr></thead>
+<thead><tr><th>Item</th><th class="num">On hand</th><th class="num">Counted</th><th>Actions</th></tr></thead>
 <tbody id="count-lines">
 {% if posted_ids %}
 {% for iid in posted_ids %}

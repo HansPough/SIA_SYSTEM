@@ -426,7 +426,7 @@ def _load_ts(doc_id, user):
         notes=[ts.get("remarks"),
                ("The driver could not sign on screen. Released with this reason: %s" % ts["driver_paper_reason"])
                if ts.get("driver_paper_reason") else None],
-        prepared=[("Loaded and checked by", ts.get("loaded_by_name"))])
+        prepared=[])
 
 
 def _load_ar(doc_id, user):
@@ -497,18 +497,33 @@ def _load_rm(doc_id, user):
     rm = dop.get_receiving(doc_id, user)
     if rm is None:
         return None
+    def _remarks(l):
+        parts = []
+        if l["qty_rejected"]:
+            parts.append("%d rejected" % l["qty_rejected"])
+        if l.get("reject_reason"):
+            parts.append(l["reject_reason"])
+        return " — ".join(parts)
     items = [{"code": l["item_code"], "name": l["item_name"], "qty": l["qty_accepted"],
-              "note": ("%s rejected" % l["qty_rejected"]) if l["qty_rejected"] else ""}
-             for l in rm["lines"]]
+              "remarks": _remarks(l)} for l in rm["lines"]]
     return _document(
         "RM", TITLES["RM"], rm["rm_no"], "received", rm["received_date"],
         ("Supplier", rm["supplier_name"]),
         ("Received at", _location(rm["warehouse_id"])),
-        [("PO no.", rm["po_no"]), ("REF no.", rm["ref_no"]), ("Supplier DR no.", rm["supplier_dr_no"] or "–")]
+        [("PO no.", rm["po_no"]), ("REF no.", rm["ref_no"]),
+         ("Supplier DR no.", rm["supplier_dr_no"] or "–"),
+         ("Recorded", (str(rm.get("created_at") or "")[:16]) or "–")]
         + ([("Supplier invoice no.", rm["supplier_invoice_no"])] if rm.get("supplier_invoice_no") else [])
         + ([("Delivered by", rm["delivered_by"])] if rm.get("delivered_by") else []),
         items, user, doc_id, notes=[rm.get("remarks")],
-        prepared=[("Received by", rm["received_by_name"])])
+        prepared=[("Received by", rm["received_by_name"])],
+        extra={"date_label": "Received",
+               "columns": [
+                   {"label": "Code", "key": "code", "width": 14},
+                   {"label": "Item", "key": "name", "name": True},
+                   {"label": "Accepted", "key": "qty", "num": True, "width": 14},
+                   {"label": "Remarks", "key": "remarks", "width": 38},
+               ]})
 
 
 def _load_dr(doc_id, user):

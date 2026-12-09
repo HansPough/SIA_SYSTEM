@@ -36,10 +36,20 @@
 {#- One line above every Sign button: the account's saved signature and the name it signs as. -#}
 {% macro signing_box() -%}
 {% set s = signer_info() %}
-<p class="signing-line">
-  {% if s.signature_data %}<img class="signature-img" src="{{ s.signature_data }}" alt="Signature of {{ s.name }}">{% endif %}
-  <strong>{{ s.name }}</strong>{% if not s.signature_data %} <a href="{{ url_for('auth.signature') }}">Add signature</a>{% endif %}
-</p>
+<div class="signing-pad">
+  <div class="signing-pad-head">Signing as <strong>{{ s.name }}</strong></div>
+  <div class="signing-pad-body">
+    {% if s.signature_data %}
+    <img class="signature-img" src="{{ s.signature_data }}" alt="Signature of {{ s.name }}">
+    {% else %}
+    <span class="signing-empty">No signature saved yet.</span>
+    {% endif %}
+  </div>
+  <div class="signing-pad-foot">
+    <span>{% if s.signature_data %}This is the signature that will be attached.{% else %}Add your signature before signing.{% endif %}</span>
+    <a href="{{ url_for('auth.signature') }}">{{ 'Change signature' if s.signature_data else 'Add signature' }}</a>
+  </div>
+</div>
 {%- endmacro %}
 {#- Snooze: silent for a few days, the alert stays open. -#}
 {% macro snooze_form(action, small=False) -%}

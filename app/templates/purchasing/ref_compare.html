@@ -27,9 +27,7 @@
 
 <div class="grid">
   {{ m.field('Due date', 'expected_date', 'date',
-             value=f.get('expected_date', data.suggested_expected or ''),
-             help='today + supplier lead time; used on every PO' if data.suggested_expected
-                  else 'agreed prices have no lead time; you can leave this empty') }}
+             value=f.get('expected_date', data.suggested_expected or '')) }}
 </div>
 
 {% for l in data.lines %}

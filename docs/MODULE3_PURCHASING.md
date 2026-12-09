@@ -39,15 +39,17 @@ restock alert ──► REF draft
 
 | Screen | Route | Who |
 |---|---|---|
-| Restock alert list / detail / dismiss | `/purchasing/alerts`, `/<id>`, `/<id>/dismiss` | warehouse manager |
+| Restock alert list / detail | `/purchasing/alerts`, `/<id>` | warehouse manager |
 | REF list | `/purchasing/ref` | warehouse manager (own warehouse), owner (all) |
 | REF new (from an alert or blank) | `/purchasing/ref/new` | warehouse manager |
 | REF detail (+ submit a draft) | `/purchasing/ref/<id>` | same as the list |
 | REF cancel | `/purchasing/ref/<id>/cancel` | warehouse manager |
 | New RFQ | `/purchasing/ref/<id>/rfq/new` | warehouse manager |
 | Record quotation | `/purchasing/ref/<id>/quotation/new` | warehouse manager |
-| Choose supplier | `/purchasing/ref/<id>/compare` | owner |
-| Approval list | `/purchasing/approvals` | owner, warehouse manager (own warehouse) |
+| Choose suppliers (task list) | `/purchasing/choose-suppliers` | owner |
+| Choose supplier (compare) | `/purchasing/ref/<id>/compare` | owner |
+| Approval list (REFs waiting) | `/purchasing/approvals` | owner, warehouse manager (own warehouse) |
+| Supplier choices (award history) | `/purchasing/supplier-choices` | owner, warehouse manager (own warehouse) |
 | Approval detail (approve/reject) | `/purchasing/approvals/<id>` | owner |
 | Withdraw a pending approval | `/purchasing/approvals/<id>/withdraw` (POST) | the warehouse manager who submitted it |
 | PO list / detail (+ mark sent) | `/purchasing/po`, `/<id>` | warehouse manager, owner, warehouse staff |
@@ -58,7 +60,7 @@ restock alert ──► REF draft
 
 The owner sees **Supplier A, Supplier B...** (never the name, contact or email) on the compare screen, on the REF page's replies table and on the RFQ page and its documents, so the choice is made on price, quantity and lead time. The real name shows on the PO and its approval record once the PO exists. The warehouse manager always sees real names. Letters follow the order suppliers were first asked on the REF's RFQs, then regular suppliers with an agreed price. Set `MASK_SUPPLIERS=0` (environment or `.env`) to show names everywhere.
 
-The owner's bell says **REFs ready for supplier choice** when every supplier on the latest RFQ has answered and an active supplier has at least one unexpired, priced quotation. Approvals that were already waiting for a decision before this change can still be decided on the Approvals page.
+The owner gets a **To do → Choose suppliers** item (sidebar badge, bell row **REFs ready for supplier choice**, dashboard tile) when the latest RFQ's replies are **closed** or its deadline has passed, and an active supplier has at least one unexpired, priced quotation. The task page lists those REFs with a **Choose suppliers** button. The result is kept under **Purchasing → Supplier choices** as award history. Legacy pending decisions are no longer listed there; they stay reachable by their direct approval link.
 
 ## Progress strips
 
@@ -84,7 +86,7 @@ No explanatory footer: each document ends with `Ref <12-character fingerprint>` 
 
 ## Plain forms
 
-Optional free-text boxes were removed from the creation forms: remarks on a requisition, REF, stock count, adjustment, sale, transfer assignment and the two receiving forms; terms on the RFQ and the approval screen; notes on a quotation; the per-row notes on the count sheet and the adjustment form; the customer name on a sale. The database columns are unchanged, so older records still show what was written. A reason is still asked where a rule needs one: rejecting, voiding, cancelling, dismissing an alert, and a transfer line sent short. PO terms can still be set on the Edit PO screen.
+Optional free-text boxes were removed from the creation forms: remarks on a requisition, REF, stock count, adjustment, sale, transfer assignment and the two receiving forms; terms on the RFQ and the approval screen; notes on a quotation; the per-row notes on the count sheet and the adjustment form; the customer name on a sale. The database columns are unchanged, so older records still show what was written. A reason is still asked where a rule needs one: rejecting, voiding, cancelling, and a transfer line sent short. PO terms can still be set on the Edit PO screen.
 
 Buttons are text only, the REF progress is a plain line of steps, and the REF and RFQ pages end with a History list instead of repeating the document's details.
 
@@ -110,9 +112,9 @@ Documents show their status in the toolbar and in the PDF header beside the date
 1. The warehouse manager signs and submits the **REF**. Its status is **Waiting for approval** (`pending_owner`).
 2. The **owner approves the REF** (or rejects it; rejection remarks are optional, and rejection cancels it). Approving signs the REF's "Approved by (Owner)" line and sets it to **Ready for RFQ** (`submitted`). Until then there is no RFQ, no quotation and no supplier choice for that REF.
 3. The warehouse manager sends the **RFQ** and **records each supplier's reply**. Only the manager types replies; the owner can read them but not enter them.
-4. The **owner chooses the supplier** for each item from the replies. The system derives quantities from remaining need and each offer; **Create PO** saves the approved choice and immediately creates a draft PO for each supplier. The warehouse manager sends the PO. There is no second approval for this path; legacy pending approvals remain separately decidable on the Approvals page.
+4. The **owner chooses the supplier** for each item from the replies. The system derives quantities from remaining need and each offer; **Create PO** saves the approved choice and immediately creates a draft PO for each supplier. The warehouse manager sends the PO. There is no second approval for this path; the approved choice is kept as history under **Purchasing → Supplier choices**.
 
-* The owner finds REFs waiting in **Approvals** (a section at the top), in the sidebar badge and in the dashboard "Approvals" tile.
+* The owner finds REFs waiting in **Approvals** (the page lists only REFs), in the sidebar badge and in the dashboard "Approvals" tile. RFQs ready for a supplier choice appear separately under **To do → Choose suppliers**.
 * REFs already past `draft` when migration 021 ran stay as they are and are treated as already approved. Nothing in flight stops.
 * Who decided, when and what they wrote are kept in `replenishments.owner_decided_by / owner_decided_at / owner_remarks`.
 
@@ -170,7 +172,8 @@ The screen shows one card per item with every offer in aligned columns: unit pri
 ## Database rows written
 
 - `replenishments` + `replenishment_items` (create/submit/cancel); shortage lines can point at
-  the waiting RF (`rf_id`).
+  the waiting RF (`rf_id`). The line `reason` is `below_rop`, `shortage` or `manual`; a `manual`
+  line is one the warehouse manager raises even though the item is not below ROP.
 - `notifications` (the REF's items are removed when it is submitted; completed only when the alert is empty),
   `audit_log` for every action.
 - `rfqs`, `rfq_suppliers`, `quotations`, `quotation_items`.

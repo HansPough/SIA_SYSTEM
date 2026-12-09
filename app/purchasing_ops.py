@@ -19,7 +19,7 @@ from . import ref_coverage as cov
 from .inventory_service import InventoryError
 
 PAGE_SIZE = 50
-ALERT_STATUSES = ("active", "completed", "dismissed")
+ALERT_STATUSES = ("active", "completed")
 REF_STATUSES = ("draft", "pending_owner", "submitted", "rfq_sent", "for_approval", "approved",
                 "receiving", "closed", "cancelled")
 PO_STATUSES = ("draft", "sent", "partially_received", "received", "cancelled")
@@ -207,25 +207,6 @@ def snooze_alert(user, alert_id, days):
 
 def wake_alert(user, alert_id):
     snooze.wake(user, alert_id, "restock")
-    return alert_no(alert_id)
-
-
-def dismiss_alert(user, alert_id, reason):
-    alert = _b().one("SELECT * FROM notifications WHERE id = :i AND notif_type = 'restock'", i=alert_id)
-    if alert is None or alert["location_id"] != user["location_id"]:
-        raise InventoryError("Alert not found for your warehouse.")
-    if alert["status"] != "active":
-        raise InventoryError("This alert is already %s." % alert["status"])
-    reason = (reason or "").strip()
-    if not reason:
-        raise InventoryError("A reason is required to dismiss an alert.")
-    if len(reason) > 300:
-        raise InventoryError("The reason can be at most 300 characters.")
-    _b().execute(
-        "UPDATE notifications SET status = 'dismissed', dismissed_reason = :r, closed_by = :u, "
-        "closed_at = CURRENT_TIMESTAMP WHERE id = :i", r=reason, u=user["id"], i=alert_id)
-    inv.write_audit(user["id"], "dismiss", "notifications", alert_id,
-                    old={"status": "active"}, new={"status": "dismissed", "reason": reason})
     return alert_no(alert_id)
 
 
@@ -445,7 +426,7 @@ def create_ref(user, warehouse_id, remarks, pairs, submit, alert_id=None):
         iid = _whole(item_id, "Item")
         q = _whole(qty, "Quantity", 1)
         why = (reason or "below_rop").strip().lower()
-        if why not in ("shortage", "below_rop"):
+        if why not in ("shortage", "below_rop", "manual"):
             why = "below_rop"
         item = _b().one("SELECT id, item_name, is_active FROM items WHERE id = :i", i=iid)
         if item is None or not item["is_active"]:
@@ -558,6 +539,24 @@ def list_refs_to_approve(user):
         "(SELECT COALESCE(SUM(x.qty_requested), 0) FROM replenishment_items x WHERE x.ref_id = r.id) AS n_qty "
         "FROM replenishments r JOIN locations w ON w.id = r.warehouse_id JOIN users u ON u.id = r.created_by "
         "WHERE r.status = 'pending_owner' ORDER BY r.submitted_at, r.id")
+
+
+def list_refs_to_choose():
+    """RFQs whose replies are closed (or past the deadline) with at least one usable
+    price, so the owner can choose a supplier. Same rule as dashboard.refs_to_choose."""
+    return _b().all(
+        "SELECT r.id, r.ref_no, r.submitted_at, w.code AS warehouse, "
+        "(SELECT COUNT(*) FROM replenishment_items x WHERE x.ref_id = r.id) AS n_items "
+        "FROM replenishments r JOIN locations w ON w.id = r.warehouse_id "
+        "WHERE r.status = 'rfq_sent' "
+        "AND EXISTS (SELECT 1 FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
+        "            JOIN rfqs f ON f.id = q.rfq_id JOIN suppliers s ON s.id = q.supplier_id "
+        "            WHERE f.ref_id = r.id AND s.is_active AND qi.qty_offered > 0 "
+        "            AND qi.unit_price > 0 AND qi.superseded_at IS NULL "
+        "            AND (q.valid_until IS NULL OR q.valid_until >= CURRENT_DATE)) "
+        "AND EXISTS (SELECT 1 FROM rfqs f WHERE f.id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id) "
+        "            AND (f.status = 'closed' OR f.reply_deadline < CURRENT_DATE)) "
+        "ORDER BY r.submitted_at, r.id")
 
 
 def can_cancel(user, ref):
@@ -1075,7 +1074,8 @@ def save_quotation(user, ref_id, supplier_id, quotation_ref, quotation_date, val
         rows.append({"ref_item_id": rid, "item_id": ref_items[rid]["item_id"],
                      "qty": qty, "unit_price": price, "lead": lead})
     if not rows and not decline:
-        raise InventoryError("Enter at least one quoted item. A line the supplier did not offer should have quantity 0.")
+        # every line was left at 0: the supplier will not quote, which is still a reply
+        decline = True
     on_rfq = _b().one("SELECT 1 AS x FROM rfq_suppliers WHERE rfq_id = :r AND supplier_id = :s",
                       r=rfq["id"], s=sid)
     if on_rfq is None:
@@ -1582,7 +1582,9 @@ def _approval_total(appr):
 
 
 def list_approvals(user, decision="", q="", page=1):
-    where, p = "", {}
+    """Supplier choices already acted on. The one-step flow approves on 'Create PO',
+    so pending rows belong to no screen in the current UI."""
+    where, p = " AND pa.decision IN ('approved', 'rejected')", {}
     if user["role"] != "owner":
         where += " AND r.warehouse_id = :loc"
         p["loc"] = user["location_id"]

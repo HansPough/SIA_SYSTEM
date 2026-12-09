@@ -1,5 +1,5 @@
 """Guards for the plain-forms clean-up: optional notes and remarks boxes stay out of the creation forms,
-and buttons stay text-only. Rules that need a reason (reject, void, cancel, dismiss, a short line)
+and buttons stay text-only. Rules that need a reason (reject, void, cancel, a short line)
 are not in this list on purpose."""
 import os
 import re
@@ -38,7 +38,6 @@ class PlainFormTests(unittest.TestCase):
         self.assertIn("remarks", read("inventory/adjustment_review.html"))   # review remarks
         self.assertIn("dispatch_note", read("delivery/transfer_new.html"))   # why a line is short
         self.assertIn("reason", read("purchasing/ref_cancel.html"))
-        self.assertIn("reason", read("purchasing/alert_dismiss.html"))
 
     def test_no_template_puts_an_icon_in_a_button(self):
         for root, _dirs, files in os.walk(TEMPLATES):

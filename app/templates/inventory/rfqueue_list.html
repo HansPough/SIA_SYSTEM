@@ -10,14 +10,16 @@
   <button class="btn" type="submit">Filter</button>
 </form>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>RF no.</th><th>Date</th><th>Shop</th><th class="num">Items</th><th class="num">Open lines</th><th>Stage</th><th></th></tr></thead>
+<thead><tr><th>RF no.</th><th>Date</th><th>Shop</th><th class="num">Items</th><th class="num">Open lines</th><th class="num">Qty sent</th><th>TS no.</th><th>Stage</th><th>Actions</th></tr></thead>
 <tbody>
-{% for r in res.rows %}<tr><td class="nowrap">{{ r.rf_no }}</td><td class="nowrap">{{ (r.rf_date|string)[:10] }}</td><td>{{ r.shop }}</td><td class="num">{{ r.n_items }}</td><td class="num">{{ r.n_waiting }}</td>
+{% for r in res.rows %}<tr><td class="nowrap"><a href="{{ url_for('requisition.rf_detail', rf_id=r.id) }}">{{ r.rf_no }}</a></td><td class="nowrap">{{ (r.rf_date|string)[:16] }}</td><td>{{ r.shop }}</td><td class="num">{{ r.n_items }}</td><td class="num">{{ r.n_waiting }}</td>
+<td class="num">{{ r.qty_sent }}</td>
+<td class="nowrap">{% if r.last_ts_no %}<a href="{{ url_for('delivery.transfer_detail', ts_id=r.last_ts_id) }}">{{ r.last_ts_no }}</a>{% else %}—{% endif %}</td>
 <td><span class="badge s-{{ r.tone or 'neutral' }}">{{ r.stage }}</span></td>
 <td class="row-actions">{% if r.next_kind == 'transfer' %}<a class="btn small" href="{{ url_for('delivery.transfer_detail', ts_id=r.active_transfer_id) }}">{{ r.next_label }}</a>
 {% elif r.next_kind == 'create' %}<a class="btn small primary" href="{{ url_for('delivery.transfer_new', rf_id=r.id) }}">{{ r.next_label }}</a>
 {% else %}<a class="btn small {{ 'primary' if r.next_primary }}" href="{{ url_for('inventory.rfqueue_review', rf_id=r.id) }}">{{ r.next_label }}</a>{% endif %}</td></tr>
-{% else %}<tr><td colspan="7" class="muted">No requisitions waiting.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="9" class="muted">No requisitions waiting.</td></tr>{% endfor %}
 </tbody>
 </table></div>
 {{ m.pager(res, 'inventory.rfqueue_list', f) }}

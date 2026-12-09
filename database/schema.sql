@@ -316,7 +316,7 @@ CREATE TABLE replenishment_items (
     item_id       INTEGER NOT NULL REFERENCES items(id),
     qty_requested INTEGER NOT NULL CHECK (qty_requested > 0),
     qty_received  INTEGER NOT NULL DEFAULT 0 CHECK (qty_received >= 0),
-    reason        VARCHAR(10) NOT NULL DEFAULT 'below_rop' CHECK (reason IN ('shortage', 'below_rop')),
+    reason        VARCHAR(10) NOT NULL DEFAULT 'below_rop' CHECK (reason IN ('shortage', 'below_rop', 'manual')),
     rf_id         INTEGER REFERENCES requisitions(id),               -- the waiting RF, when the reason is a shortage
     qty_dropped    INTEGER NOT NULL DEFAULT 0 CHECK (qty_dropped >= 0),   -- given up on, with a reason (migration 012)
     dropped_reason VARCHAR(200),

@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
@@ -31,9 +31,10 @@ SOFT = colors.HexColor("#f2f2f2")
 WARN = colors.HexColor("#9a1b1b")
 
 LOGO_PATH = os.path.join(os.path.dirname(__file__), "static", "img", "logo.png")
-PAGE_W, PAGE_H = A4
+PAGE_W, PAGE_H = letter
 MARGIN = 16 * mm
 CONTENT_W = PAGE_W - 2 * MARGIN
+TABLE_W = CONTENT_W - 6 * mm
 
 
 def _t(value):
@@ -148,8 +149,7 @@ def _parties_and_meta(doc, st):
             rows.append([chunk[0][0], chunk[0][1], chunk[1][0], chunk[1][1]])
         t = Table(rows, colWidths=[31 * mm, CONTENT_W / 2 - 31 * mm, 31 * mm, CONTENT_W / 2 - 31 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2),
-                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (0, -1), 0),
-                               ("BACKGROUND", (0, 0), (-1, -1), SOFT)]))
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (0, -1), 0)]))
         out += [Spacer(1, 4), t]
     return out
 
@@ -183,10 +183,11 @@ def _qty_items_table(doc, st):
         row.append(_diff_cell(totals.get("diff"), st, bold=True))
         rows.append(row)
     widths = [22 * mm, 0] + [21 * mm] * len(cols) + [13 * mm]
-    widths[1] = CONTENT_W - sum(widths)
+    widths[1] = TABLE_W - sum(widths)
     t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
-             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("BOX", (0, 0), (-1, -1), 0.4, LINE),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
     if show_totals:
         style += [("LINEABOVE", (0, -1), (-1, -1), 1.0, INK),
@@ -234,15 +235,16 @@ def _columns_table(doc, st):
     flex = [i for i, c in enumerate(cols) if not c.get("width")]
     widths = [(c.get("width") or 0) * mm for c in cols]
     if flex:
-        share = max((CONTENT_W - fixed) / len(flex), 12 * mm)
+        share = max((TABLE_W - fixed) / len(flex), 12 * mm)
         for i in flex:
             widths[i] = share
     else:
-        scale = CONTENT_W / fixed
+        scale = TABLE_W / fixed
         widths = [w * scale for w in widths]
     t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
-             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("BOX", (0, 0), (-1, -1), 0.4, LINE),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
     if show_total:
         style += [("LINEABOVE", (0, -1), (-1, -1), 1.0, INK),
@@ -281,10 +283,11 @@ def _items_table(doc, st):
         widths = [24 * mm, 0, 14 * mm, 24 * mm, 26 * mm]
     else:
         widths = [24 * mm, 0, 18 * mm]
-    widths[1] = CONTENT_W - sum(widths)
+    widths[1] = TABLE_W - sum(widths)
     t = Table(rows, colWidths=widths, repeatRows=1, hAlign="LEFT")
     style = [("BACKGROUND", (0, 0), (-1, 0), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
-             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.4, LINE), ("BOX", (0, 0), (-1, -1), 0.4, LINE),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
     if prices and doc.get("total") is not None:
         style.append(("LINEABOVE", (0, -1), (-1, -1), 1.0, INK))
@@ -365,7 +368,7 @@ def build_pdf(doc, company="3T Tire Supply"):
     """Return the PDF bytes for one document (the dict from document_ops.load)."""
     st = _styles()
     buf = io.BytesIO()
-    pdf = SimpleDocTemplate(buf, pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN, topMargin=14 * mm,
+    pdf = SimpleDocTemplate(buf, pagesize=letter, leftMargin=MARGIN, rightMargin=MARGIN, topMargin=14 * mm,
                             bottomMargin=16 * mm, title="%s %s" % (doc["title"], doc["doc_no"]),
                             author=company, subject=doc["title"])
     story = [_header(doc, company, st), Spacer(1, 2)]

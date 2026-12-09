@@ -265,7 +265,7 @@ class MenuStructureTests(Base):
         self.assertNotIn("Drivers", delivery); self.assertNotIn("Vehicles", delivery)
         self.assertNotIn("Suppliers", self.group_items(html, "Purchasing"))
         self.assertEqual(self.group_items(html, "Purchasing"),
-                         ["Replenishments (REF)", "Purchase orders (PO)"])
+                         ["Replenishments (REF)", "Purchase orders (PO)", "Supplier choices"])
         self.assertIn("Restock alerts", self.group_items(html, "Inventory"))
 
     def test_suppliers_sit_under_administration_for_the_owner(self):
@@ -273,7 +273,7 @@ class MenuStructureTests(Base):
         html = page(self.c.get("/"))
         self.assertIn("Suppliers", self.group_items(html, "Administration"))
         self.assertNotIn("Suppliers", self.group_items(html, "Purchasing"))
-        self.assertEqual(self.group_items(html, "Purchasing"), ["Replenishments (REF)", "Purchase orders (PO)"])
+        self.assertEqual(self.group_items(html, "Purchasing"), ["Replenishments (REF)", "Purchase orders (PO)", "Supplier choices"])
 
     def test_every_menu_item_still_opens_for_every_role(self):
         from app.roles import MENU

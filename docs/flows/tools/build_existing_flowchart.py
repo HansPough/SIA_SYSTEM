@@ -20,10 +20,10 @@ sys.path.insert(0, HERE)
 import build_flowchart as bf  # noqa: E402
 
 W, H = 850, 1100
-X = 60
-FW = 340
+X = 25
+FW = 360
 BR = 440
-DBX, DBW = 460, 300
+DBX, DBW = 430, 395
 TOTAL = 5
 INK = "#111827"
 MUTED = "#4B5563"
@@ -83,7 +83,7 @@ def proc(stack, nid, text, **kw):
 
 def sheet_req():
     p = sheet("exreq", "Requisition",
-              "The shop writes a paper request and sends it to the warehouse by hand.")
+              "The shop writes a paper request and sends a photo on WhatsApp; the warehouse records it.")
     s = Stack(p, X, 126)
     st = s.add("start", "st", "Start", w=130, h=42)
     a1 = proc(s, "a1", "Notice the low stock on the shelf")
@@ -91,9 +91,9 @@ def sheet_req():
     s.y = form.bottom + s.gap
     a2 = proc(s, "a2", "The shop manager signs it")
     d1 = s.add("decision", "d1", "Approved?")
-    a3 = proc(s, "a3", "Deliver the paper to the warehouse")
+    a3 = proc(s, "a3", "Photograph the signed request and send it on WhatsApp")
     a4 = proc(s, "a4", "Record the request in the warehouse logbook")
-    en = s.add("end", "en", "End", w=130, h=42)
+    cout2 = s.add("connector", "cout2", "To sheet 2", w=130, link="exinv")
 
     p.down(st, a1)
     p.down(a1, form)
@@ -101,7 +101,7 @@ def sheet_req():
     p.down(a2, d1)
     p.down(d1, a3, "YES")
     p.down(a3, a4)
-    p.down(a4, en)
+    p.down(a4, cout2)
 
     dis = proc(_Side(p, BR, d1.y), "dis", "Revise or discard the request")
     p.side(d1, dis)
@@ -109,9 +109,9 @@ def sheet_req():
     dend = p.add("end", "dend", BR + 105, dis.bottom + 26, "End", w=130, h=42)
     p.down(dis, dend)
 
-    rec = records(p, DBX, 560,
-                  ["paper request forms", "warehouse logbook", "stock cards"], h=230)
-    paper_edge(p, form, rec, 430, 650)
+    rec = records(p, DBX, 120,
+                  ["paper request forms", "warehouse logbook", "stock cards", "WhatsApp photos"], h=230)
+    paper_edge(p, form, rec, 430, rec.cy)
 
     finish(p, 1)
     return p
@@ -124,7 +124,7 @@ def sheet_req():
 
 def sheet_inv():
     p = sheet("exinv", "Inventory",
-              "Stock is kept on cards and in a logbook; shortages are noticed by sight.")
+              "Stock is kept on cards; the warehouse checks a request, then issues it or asks purchasing to buy.")
     s = Stack(p, X, 126)
     st = s.add("start", "st", "Start", w=130, h=42)
     a1 = proc(s, "a1", "Write the sale in the sales logbook")
@@ -135,20 +135,40 @@ def sheet_inv():
     p.down(a1, a2)
     p.down(a2, d1)
 
-    yes = p.add("process", "yes", 165, 540, "Tell the shop manager", w=130,
+    yes = p.add("process", "yes", 165, 540, "Send a WhatsApp message to the shop manager", w=130,
                 fill=PAPER, stroke=PAPER_LINE)
     no = p.add("end", "no", 440, 540, "End", w=130, h=42)
     p.down(d1, yes, "YES")
     p.side(d1, no)
     p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
 
-    cout = p.add("connector", "cout", 165, 616, "To sheet 1", w=130)
+    cout = p.add("connector", "cout", 165, 616, "To sheet 1", w=130, link="exreq")
     p.down(yes, cout)
 
-    rec = records(p, DBX, 126, ["sales logbook", "stock cards", "count sheets"], h=200)
+    rec = records(p, DBX, 126, ["sales logbook", "stock cards", "count sheets", "WhatsApp messages"], h=220)
     paper_edge(p, a2, rec, 430, 290)
 
     p.add("note", "count", 460, 380, "Stock is counted physically once a month.", w=310)
+
+    # The warehouse checks the request from the shop on this page.
+    p.text(X, 684, 300, 18, "Request from the shop", 10, True, MUTED)
+    bs = Stack(p, X, 704, gap=10)
+    cin = bs.add("connector", "cin", "From sheet 1", w=130, h=42, link="exreq")
+    bcheck = proc(bs, "bcheck", "Check the stock for the request")
+    bd = bs.add("decision", "bd", "Items in stock?")
+    bissue = proc(bs, "bissue", "Issue the items from stock")
+    cout5 = bs.add("connector", "cout5", "To sheet 5", w=130, h=42, link="extr")
+
+    p.down(cin, bcheck)
+    p.down(bcheck, bd)
+    p.down(bd, bissue, "YES")
+    p.down(bissue, cout5)
+
+    bno = proc(_Side(p, BR, bd.y), "bno", "Send the request to purchasing")
+    p.side(bd, bno)
+    p.text(bd.right + 8, bd.cy - 26, 40, 16, "NO", 9, True, MUTED)
+    cout3 = p.add("connector", "cout3", BR + 115, bno.bottom + 20, "To sheet 3", w=130, h=42, link="expur")
+    p.down(bno, cout3)
 
     finish(p, 2)
     return p
@@ -161,30 +181,32 @@ def sheet_inv():
 
 def sheet_pur():
     p = sheet("expur", "Purchasing",
-              "The warehouse calls suppliers and types the order after a paper approval.")
+              "The warehouse asks suppliers for prices on WhatsApp and sends the typed PO the same way.")
     s = Stack(p, X, 126)
     st = s.add("start", "st", "Start", w=130, h=42)
-    a1 = proc(s, "a1", "Notice the low stock")
+    a1 = proc(s, "a1", "Receive the paper request from the warehouse")
     a2 = proc(s, "a2", "Check the stock card")
-    a3 = proc(s, "a3", "Call suppliers for prices")
+    a3 = proc(s, "a3", "Ask suppliers for prices on WhatsApp")
     req = paper(p, "req", X, s.y, "Write the purchase request")
     s.y = req.bottom + s.gap
+    sent = proc(s, "sent", "Photograph the request and send it to the owner on WhatsApp")
     a4 = proc(s, "a4", "The owner approves the paper")
     d1 = s.add("decision", "d1", "Approved?")
     po = paper(p, "po", X, s.y, "Type the PO in Word or Excel")
     s.y = po.bottom + s.gap
-    a5 = proc(s, "a5", "Email or fax the PO to the supplier")
-    en = s.add("end", "en", "End", w=130, h=42)
+    a5 = proc(s, "a5", "Send the PO on WhatsApp to the supplier")
+    cout4 = s.add("connector", "cout4", "To sheet 4", w=130, link="exrecv")
 
     p.down(st, a1)
     p.down(a1, a2)
     p.down(a2, a3)
     p.down(a3, req)
-    p.down(req, a4)
+    p.down(req, sent)
+    p.down(sent, a4)
     p.down(a4, d1)
     p.down(d1, po, "YES")
     p.down(po, a5)
-    p.down(a5, en)
+    p.down(a5, cout4)
 
     rej = proc(_Side(p, BR, d1.y), "rej", "No order placed")
     p.side(d1, rej)
@@ -193,8 +215,8 @@ def sheet_pur():
     p.down(rej, rend)
 
     rec = records(p, DBX, 126,
-                  ["purchase requests", "PO folder", "supplier price list"], h=210)
-    paper_edge(p, req, rec, 430, 290)
+                  ["purchase requests", "PO folder", "supplier price list", "WhatsApp messages"], h=230)
+    paper_edge(p, req, rec, 430, rec.cy)
 
     finish(p, 3)
     return p
@@ -207,24 +229,34 @@ def sheet_pur():
 
 def sheet_recv():
     p = sheet("exrecv", "Delivery 1/2",
-              "The supplier delivers and the warehouse counts the goods by hand.")
+              "The supplier delivers; the signed receipt photo is sent on WhatsApp; a shortage stays on paper.")
     s = Stack(p, X, 126)
     st = s.add("start", "st", "Start", w=130, h=42)
     a1 = proc(s, "a1", "Supplier delivers the goods")
     a2 = proc(s, "a2", "Count the items by hand")
-    doc = paper(p, "doc", X, s.y, "Sign the paper delivery receipt")
+    d1 = s.add("decision", "d1", "All items correct?")
+    doc = paper(p, "doc", X, s.y, "Sign the receipt and send a photo on WhatsApp")
     s.y = doc.bottom + s.gap
     a3 = proc(s, "a3", "Update the stock card by hand")
-    en = s.add("end", "en", "End", w=130, h=42)
+    cout5 = s.add("connector", "cout5", "To sheet 5", w=130, link="extr")
 
     p.down(st, a1)
     p.down(a1, a2)
-    p.down(a2, doc)
+    p.down(a2, d1)
+    p.down(d1, doc, "YES")
     p.down(doc, a3)
-    p.down(a3, en)
+    p.down(a3, cout5)
 
-    rec = records(p, DBX, 150, ["delivery receipts", "stock cards"], h=200)
-    paper_edge(p, doc, rec, 430, 320)
+    var = proc(_Side(p, BR, d1.y), "var", "Write the shortage and send a photo")
+    p.side(d1, var)
+    p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
+    fix = proc(_Side(p, BR, var.bottom + 26), "fix", "Update the stock card by hand")
+    p.down(var, fix)
+    cout5b = p.add("connector", "cout5b", BR + 115, fix.bottom + 26, "To sheet 5", w=130, link="extr")
+    p.down(fix, cout5b)
+
+    rec = records(p, DBX, 690, ["delivery receipts", "stock cards", "WhatsApp photos"], h=210)
+    paper_edge(p, doc, rec, 430, rec.cy)
 
     finish(p, 4)
     return p
@@ -237,14 +269,14 @@ def sheet_recv():
 
 def sheet_transfer():
     p = sheet("extr", "Delivery 2/2",
-              "The transfer is handwritten and both stock cards are updated by hand.")
+              "The transfer is handwritten; the signed copy is photographed and sent on WhatsApp.")
     s = Stack(p, X, 126)
     st = s.add("start", "st", "Start", w=130, h=42)
     slip = paper(p, "slip", X, s.y, "Write the transfer slip by hand")
     s.y = slip.bottom + s.gap
     a1 = proc(s, "a1", "Load the goods")
     a2 = proc(s, "a2", "Driver delivers to the shop")
-    a3 = proc(s, "a3", "The shop counts and signs the paper copy")
+    a3 = proc(s, "a3", "The shop counts, signs, and sends a WhatsApp photo")
     d1 = s.add("decision", "d1", "Complete?")
     a4 = proc(s, "a4", "Update both stock cards by hand")
     en = s.add("end", "en", "End", w=130, h=42)
@@ -257,7 +289,7 @@ def sheet_transfer():
     p.down(d1, a4, "YES")
     p.down(a4, en)
 
-    var = proc(_Side(p, BR, d1.y), "var", "Write the shortage on the paper")
+    var = proc(_Side(p, BR, d1.y), "var", "Write the shortage and send a photo")
     p.side(d1, var)
     p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
     fix = proc(_Side(p, BR, var.bottom + 26), "fix", "Correct the stock card by hand")
@@ -265,8 +297,8 @@ def sheet_transfer():
     dend = p.add("end", "dend", BR + 105, fix.bottom + 26, "End", w=130, h=42)
     p.down(fix, dend)
 
-    rec = records(p, DBX, 126, ["transfer slips", "delivery receipts", "stock cards"], h=210)
-    paper_edge(p, slip, rec, 430, 240)
+    rec = records(p, DBX, 126, ["transfer slips", "delivery receipts", "stock cards", "WhatsApp photos"], h=230)
+    paper_edge(p, slip, rec, 430, rec.cy)
 
     finish(p, 5)
     return p

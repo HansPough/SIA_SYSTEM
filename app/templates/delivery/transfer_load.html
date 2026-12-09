@@ -18,6 +18,7 @@
 </tbody>
 </table></div>
 
+{{ m.signing_box() }}
 <div class="actions">
   <button type="submit" name="action" value="confirm_items_loaded" class="btn primary">Confirm loaded</button>
   <a class="btn ghost" href="{{ url_for('delivery.transfer_detail', ts_id=ts.id) }}">Back</a>

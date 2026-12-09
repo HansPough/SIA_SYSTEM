@@ -99,32 +99,6 @@ def alert_wake(alert_id):
     return redirect(url_for("requisition.alert_detail", alert_id=alert_id))
 
 
-@bp.route("/alerts/<int:alert_id>/dismiss", methods=["GET", "POST"])
-@roles_required("shop_manager")
-def alert_dismiss(alert_id):
-    user = current_user()
-    loc = _own_location(user)
-    if loc is None:
-        return redirect(url_for("dashboard.index"))
-    alert = rq.get_alert(alert_id, loc)
-    if alert is None:
-        return render_template("404.html"), 404
-    if alert["status"] != "active":
-        flash("This alert is already %s." % alert["status"], "error")
-        return redirect(url_for("requisition.alert_detail", alert_id=alert_id))
-    if request.method == "POST":
-        try:
-            no = rq.dismiss_alert(user, alert_id, request.form.get("dismissed_reason"))
-            inv.commit()
-        except InventoryError as e:
-            inv.rollback()
-            flash(str(e), "error")
-        else:
-            flash("Alert %s was dismissed." % no, "success")
-            return redirect(url_for("requisition.alert_list"))
-    return render_template("requisition/alert_dismiss.html", alert=alert, f=request.form)
-
-
 # ---------------------------------------------------------------------
 # Requisition forms (RF)
 # ---------------------------------------------------------------------

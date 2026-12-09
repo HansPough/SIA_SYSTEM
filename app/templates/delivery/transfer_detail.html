@@ -17,7 +17,7 @@
 <details class="card no-print" open><summary>Progress and details</summary>
 <dl class="info">
   <div><dt>TS no.</dt><dd>{{ ts.ts_no }}</dd></div>
-  <div><dt>Date</dt><dd>{{ ((ts.released_at or ts.created_at)|string)[:10] }}</dd></div>
+  <div><dt>Date</dt><dd>{{ ((ts.released_at or ts.created_at)|string)[:16] }}</dd></div>
   <div><dt>RF no.</dt><dd>{{ ts.rf_no }}</dd></div>
   <div><dt>From</dt><dd>{{ ts.from_code }} &mdash; {{ ts.from_name }}</dd></div>
   <div><dt>To</dt><dd>{{ ts.shop_code }} &mdash; {{ ts.shop_name }}</dd></div>
@@ -25,7 +25,7 @@
   <div><dt>Vehicle</dt><dd>{% if ts.vehicle_plate %}{{ ts.vehicle_plate }}{% if ts.vehicle_type %} &mdash; {{ ts.vehicle_type }}{% endif %}{% else %}–{% endif %}</dd></div>
   <div><dt>Prepared by</dt><dd>{{ ts.prepared_by_name }}</dd></div>
   {% if ts.loaded_by_name %}<div><dt>Loaded by</dt><dd>{{ ts.loaded_by_name }}</dd></div>{% endif %}
-  {% if ts.released_by_name %}<div><dt>Released by</dt><dd>{{ ts.released_by_name }}, {{ (ts.released_at|string)[:10] }}</dd></div>{% endif %}
+  {% if ts.released_by_name %}<div><dt>Released by</dt><dd>{{ ts.released_by_name }}, {{ (ts.released_at|string)[:16] }}</dd></div>{% endif %}
   {% if ts.remarks %}<div><dt>Remarks</dt><dd>{{ ts.remarks }}</dd></div>{% endif %}
 </dl>
 

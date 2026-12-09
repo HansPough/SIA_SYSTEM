@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}Supplier choices{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Supplier choices</h1></div>
+<div class="card">
+<p class="muted">The supplier and price chosen for each REF line. POs are created at the same time,
+  so this is the award history — not a waiting approval.</p>
+<form method="get" class="filters">
+  <input type="search" name="q" value="{{ f.get('q', '') }}" placeholder="Search REF no. or supplier...">
+  <select name="decision"><option value="">Decision: all</option>
+    {% for k, v in [('approved', 'Approved'), ('rejected', 'Rejected')] %}
+    <option value="{{ k }}" {{ 'selected' if f.get('decision') == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Filter</button>
+</form>
+<div class="table-wrap"><table class="data">
+<thead><tr><th>REF no.</th><th>Supplier</th><th>Basis</th><th class="num">Total</th><th>Submitted</th><th>Decision</th><th>Actions</th></tr></thead>
+<tbody>
+{% for r in res.rows %}
+<tr><td class="nowrap">{{ r.ref_no }}</td><td>{{ r.supplier_name }}</td>
+<td>{{ 'Quotation' if r.basis == 'quotation' else 'Mixed' if r.basis == 'mixed' else 'Agreed price' }}</td>
+<td class="num">{% if r.total is not none %}{{ r.total|money }}{% else %}–{% endif %}</td>
+<td class="nowrap">{{ (r.submitted_at|string)[:16] }}</td>
+<td>{{ m.status(r.decision) }}</td>
+<td>{% if current_role == 'owner' %}<a class="btn small" href="{{ url_for('purchasing.approval_detail', approval_id=r.id) }}">Open</a>{% endif %}</td></tr>
+{% else %}
+<tr><td colspan="7" class="muted">No supplier choices yet. They appear after you press Create PO on a REF.</td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+</div>
+{% endblock %}

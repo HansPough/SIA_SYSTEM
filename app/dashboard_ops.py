@@ -32,8 +32,7 @@ def summary(user):
     }
     if role == "owner":
         # An RFQ whose replies are closed (by hand or by the deadline) with at least one usable price:
-        # time to choose. An RFQ where everyone answered counts too, so the owner is not left waiting
-        # for the manager to close it.
+        # time to choose. Until the warehouse manager closes it, the owner is not told.
         out["refs_to_choose"] = _count(
             "SELECT COUNT(*) AS n FROM replenishments r WHERE r.status = 'rfq_sent' "
             "AND EXISTS (SELECT 1 FROM quotation_items qi JOIN quotations q ON q.id = qi.quotation_id "
@@ -42,13 +41,11 @@ def summary(user):
             "            AND qi.unit_price > 0 AND qi.superseded_at IS NULL "
             "            AND (q.valid_until IS NULL OR q.valid_until >= CURRENT_DATE)) "
             "AND EXISTS (SELECT 1 FROM rfqs f WHERE f.id = (SELECT MAX(id) FROM rfqs WHERE ref_id = r.id) "
-            "            AND (f.status = 'closed' OR f.reply_deadline < CURRENT_DATE "
-            "                 OR NOT EXISTS (SELECT 1 FROM rfq_suppliers rs "
-            "                                WHERE rs.rfq_id = f.id AND rs.replied_at IS NULL)))")
-        # Everything waiting for the owner's say: REFs to approve, and supplier choices to decide.
-        out["pending_approvals"] = (
-            _count("SELECT COUNT(*) AS n FROM purchase_approvals WHERE decision = 'pending'")
-            + _count("SELECT COUNT(*) AS n FROM replenishments WHERE status = 'pending_owner'"))
+            "            AND (f.status = 'closed' OR f.reply_deadline < CURRENT_DATE))")
+        # The Approvals page now lists REFs only; supplier choices are one-step (PO already made)
+        # and live under Purchasing -> Supplier choices as history.
+        out["pending_approvals"] = _count(
+            "SELECT COUNT(*) AS n FROM replenishments WHERE status = 'pending_owner'")
         out["open_rfs"] = _count(
             "SELECT COUNT(*) AS n FROM requisitions "
             "WHERE status IN ('open', 'partially_delivered')")

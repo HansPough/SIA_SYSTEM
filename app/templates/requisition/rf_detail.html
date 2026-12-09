@@ -11,7 +11,7 @@
 <details class="card no-print" open><summary>Progress and details</summary>
 <dl class="info">
   <div><dt>RF no.</dt><dd>{{ rf.rf_no }}</dd></div>
-  <div><dt>Date</dt><dd>{{ ((rf.submitted_at or rf.created_at)|string)[:10] }}</dd></div>
+  <div><dt>Date</dt><dd>{{ ((rf.submitted_at or rf.created_at)|string)[:16] }}</dd></div>
   <div><dt>Shop</dt><dd>{{ rf.shop }} &mdash; {{ rf.shop_name }}</dd></div>
   <div><dt>Warehouse</dt><dd>{{ rf.warehouse }} &mdash; {{ rf.warehouse_name }}</dd></div>
   <div><dt>Requested by</dt><dd>{{ rf.requested_by_name }}</dd></div>
@@ -46,7 +46,7 @@
 <thead><tr><th>TS no.</th><th>Date</th><th>Status</th></tr></thead>
 <tbody>
 {% for t in rf.ts %}
-<tr><td>{% if current_role in ['owner', 'warehouse_manager'] or t.status in ['in_transit', 'delivered', 'delivered_with_variance'] %}<a href="{{ url_for('delivery.transfer_detail', ts_id=t.id) }}">{{ t.ts_no }}</a>{% else %}{{ t.ts_no }}{% endif %}</td><td>{{ (t.created_at|string)[:10] }}</td><td>{{ m.status(t.status) }}</td></tr>
+<tr><td>{% if current_role in ['owner', 'warehouse_manager'] or t.status in ['in_transit', 'delivered', 'delivered_with_variance'] %}<a href="{{ url_for('delivery.transfer_detail', ts_id=t.id) }}">{{ t.ts_no }}</a>{% else %}{{ t.ts_no }}{% endif %}</td><td>{{ (t.created_at|string)[:16] }}</td><td>{{ m.status(t.status) }}</td></tr>
 {% else %}
 <tr><td colspan="3" class="muted">No transfers yet.</td></tr>
 {% endfor %}

@@ -41,9 +41,6 @@
 
 <div class="actions no-print">
   <span class="spacer"></span>
-  {% if can_quote %}
-  <a class="btn primary" href="{{ url_for('purchasing.quotation_new', ref_id=rfq.ref_id) }}">Record a reply</a>
-  {% endif %}
   {% if can_close %}
   <form method="post" action="{{ url_for('purchasing.rfq_close', ref_id=rfq.ref_id, rfq_id=rfq.id) }}"
         onsubmit="return confirm('Close replies? Suppliers can no longer reply to this RFQ.')">

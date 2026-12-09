@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3T Tire Supply — Weak Design System (Existing Baseline)</title>
+<style>
+  :root{
+    --ink:#111; --muted:#5d646e; --line:#d9dde3; --soft:#f4f5f7; --brand:#111;
+    --weak:#8a8f97; --weak-bg:#f2f2f2; --danger:#9b1c1c; --warn:#8a5a00;
+    --page: letter;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:#e9ebee;color:var(--ink);
+       font:14px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+  .sheet{max-width:1040px;margin:0 auto;background:#fff;padding:46px 54px 60px;
+         box-shadow:0 2px 18px rgba(0,0,0,.08)}
+  .cover{padding:8px 0 26px;border-bottom:3px solid var(--brand)}
+  .kicker{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  h1{font-size:38px;line-height:1.05;letter-spacing:-.02em;margin:12px 0 10px}
+  .lead{font-size:17px;color:#333;max-width:760px;margin:0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:18px;font-size:12px;color:var(--muted)}
+  .meta b{color:var(--ink)}
+  .toc{display:grid;grid-template-columns:1fr 1fr;gap:2px 26px;margin:24px 0 8px;padding:16px 18px;
+       border:1px solid var(--line);background:var(--soft);font-size:13px}
+  .toc a{color:var(--ink);text-decoration:none;padding:2px 0}
+  .toc a:hover{text-decoration:underline}
+  h2{font-size:23px;letter-spacing:-.01em;margin:38px 0 10px;padding-top:6px;border-top:1px solid var(--line)}
+  h2 .num{color:var(--muted);font-weight:600;margin-right:8px}
+  h3{font-size:16px;margin:22px 0 6px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 20px;padding:0}
+  li{margin:4px 0}
+  .small{font-size:12px;color:var(--muted)}
+  .callout{border-left:4px solid #999;background:#f7f7f8;padding:10px 14px;margin:14px 0;font-size:13px}
+  .callout.weak{border-left-color:var(--weak)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .card{border:1px solid var(--line);padding:14px 16px;background:#fff}
+  .card h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  table.spec{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+  table.spec th,table.spec td{border:1px solid var(--line);padding:7px 9px;vertical-align:top;text-align:left}
+  table.spec thead{display:table-header-group}
+  table.spec th{background:#f1f2f4;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#4b525b}
+  table.spec td code,code{font:12px Consolas,SFMono-Regular,monospace;background:#f2f3f5;padding:1px 4px}
+  .tag{display:inline-block;border:1px solid #c9ced6;background:#fff;padding:1px 7px;border-radius:999px;
+       font-size:10.5px;color:#444;white-space:nowrap}
+  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
+  .swatch{border:1px solid var(--line);padding:8px;font-size:11px}
+  .swatch .chip{height:34px;border:1px solid rgba(0,0,0,.15);margin-bottom:6px}
+  .wire{border:1px solid #aeb4bc;background:#fff;margin:10px 0 22px}
+  .wire .cap{border-bottom:1px solid #aeb4bc;background:#eceef1;padding:6px 9px;font-size:11px;
+             letter-spacing:.06em;text-transform:uppercase;color:#4a5058;font-weight:700}
+  .anno{font-size:12px;color:#555;margin:-12px 0 22px;padding-left:12px;border-left:3px solid #c9ced6}
+  .anno b{color:#222}
+  .pagebreak{page-break-before:always}
+  .footer{margin-top:40px;border-top:1px solid var(--line);padding-top:12px;font-size:11px;color:var(--muted)}
+
+  /* =====================================================================
+     LEGACY / WEAK COMPONENT STYLES — deliberately plain, default-looking.
+     Scoped to .legacy so the design-system document itself stays readable.
+     ===================================================================== */
+  .legacy{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;background:#fff;line-height:1.25;
+          border:1px solid #999}
+  .legacy .lg-top{display:flex;justify-content:space-between;align-items:center;gap:10px;
+                  background:#e6e6e6;border-bottom:1px solid #999;padding:5px 8px}
+  .legacy .lg-brand{font-weight:bold;font-size:14px;letter-spacing:0}
+  .legacy .lg-user{font-size:11px;color:#333}
+  .legacy .lg-user a{color:#0000ee;text-decoration:underline}
+  .legacy .lg-body{display:grid;grid-template-columns:154px 1fr;min-height:300px}
+  .legacy .lg-side{border-right:1px solid #999;background:#f7f7f7;padding:8px}
+  .legacy .lg-side a{display:block;color:#0000ee;text-decoration:underline;padding:2px 0;font-size:11.5px}
+  .legacy .lg-side .lg-active{font-weight:bold;color:#000;text-decoration:none}
+  .legacy .lg-side hr{border:0;border-top:1px solid #bbb;margin:6px 0}
+  .legacy .lg-main{padding:10px 12px;min-width:0}
+  .legacy h3{margin:0 0 3px;font-size:16px;font-weight:bold}
+  .legacy h4{margin:12px 0 3px;font-size:13px;font-weight:bold}
+  .legacy p{margin:4px 0}
+  .legacy .lg-note{color:#555;font-size:10.5px}
+  .legacy .lg-link{color:#0000ee;text-decoration:underline}
+  .legacy table{border-collapse:collapse;width:100%;font-size:11px;margin:6px 0}
+  .legacy th,.legacy td{border:1px solid #999;padding:2px 5px;text-align:left;vertical-align:top}
+  .legacy th{background:#e2e2e2;font-weight:bold}
+  .legacy .num{text-align:right}
+  .legacy .lg-btn{font:11px Arial;padding:2px 8px;border:1px outset #999;background:#e6e6e6;color:#000;cursor:pointer}
+  .legacy .lg-btn.primary{border:1px outset #666;background:#d9d9d9;font-weight:bold}
+  .legacy input,.legacy select{font:11px Arial;border:1px solid #7f9db9;padding:2px 3px;background:#fff}
+  .legacy label{display:block;font-size:10px;text-transform:uppercase;color:#333;margin:6px 0 1px}
+  .legacy .lg-alert{color:#b00020;font-weight:bold}
+  .legacy .lg-warn{color:#8a5a00}
+  .legacy .lg-ok{color:#0a6b2d}
+  .legacy .lg-pill{display:inline;border:0;background:transparent;padding:0;font-size:11px}
+  .legacy .lg-sep{border-top:1px solid #bbb;margin:8px 0}
+  .legacy .lg-pager{margin:6px 0;font-size:11px}
+  .legacy .lg-pager a{color:#0000ee;text-decoration:underline;margin-right:6px}
+  .legacy .lg-doc{font-family:"Times New Roman",Times,serif;font-size:12px;line-height:1.3;background:#fff;padding:14px 16px}
+  .legacy .lg-doc h2{font-size:15px;margin:0 0 2px;text-align:center;border:0;padding:0}
+  .legacy .lg-doc h3{font-size:12px;margin:8px 0 3px;text-decoration:underline}
+  .legacy .lg-doc table{font-size:11px}
+  .legacy .lg-doc th,.legacy .lg-doc td{border:1px solid #333;padding:2px 4px}
+  .legacy .lg-doc .sign{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}
+  .legacy .lg-doc .sign div{border-top:1px solid #000;padding-top:3px;font-size:11px}
+
+  @media print{
+    @page{size:letter;margin:0.5in}
+    body{background:#fff}
+    .sheet{max-width:none;box-shadow:none;padding:0;margin:0}
+    .toc{page-break-after:auto}
+    h2{page-break-after:avoid}
+    .wire,.card{page-break-inside:avoid}
+    table.spec{page-break-inside:auto}
+    table.spec tr{page-break-inside:avoid}
+    .pagebreak{page-break-before:always}
+    a{color:inherit;text-decoration:none}
+  }
+  @media (max-width:760px){
+    .sheet{padding:26px 20px}
+    h1{font-size:30px}
+    .toc,.grid2{grid-template-columns:1fr}
+    .swatches{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<header class="cover">
+  <div class="kicker">3T Tire Supply · SIA Documentation</div>
+  <h1>Weak Design System</h1>
+  <p class="lead">The existing, unimproved interface baseline — the “before” state that the upgraded
+     3T Tire Supply system replaces.</p>
+  <div class="meta">
+    <span><b>Version</b> 1.0 · baseline</span>
+    <span><b>Scope</b> Requisition · Inventory · Purchasing · Delivery</span>
+    <span><b>Status</b> Documentation only — not for production</span>
+    <span><b>Companion</b> Upgraded 3T design system</span>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <a href="#purpose">1. What this baseline is</a>
+  <a href="#principles">2. Baseline principles</a>
+  <a href="#foundations">3. Foundations</a>
+  <a href="#components">4. Component inventory</a>
+  <a href="#screens">5. Page patterns</a>
+  <a href="#gaps">6. UX gaps</a>
+  <a href="#compare">7. Weak vs upgraded</a>
+  <a href="#use">8. How to use this document</a>
+  <a href="#appendix">9. Appendix: legacy tokens</a>
+</nav>
+
+<section id="purpose">
+  <h2><span class="num">1.</span>What this baseline is</h2>
+  <p>This document records the <b>existing system’s interface</b> as it was before the upgrade. It is a
+     <b>weak design system</b> in the literal sense: the screens work, but they have no shared visual
+     language. Each page made its own spacing, type, table and button decisions.</p>
+  <div class="callout weak">
+    <b>Use it as the “before” evidence.</b> It is not a proposal and should not be shipped. Every
+    weakness below is answered by the upgraded system (section 7).
+  </div>
+  <div class="grid2">
+    <div class="card"><h4>What was kept</h4>
+      <ul>
+        <li>All core records: RF, REF, RFQ, quotations, PO, RM, DR, TS, AR.</li>
+        <li>Role-based access and approval gates.</li>
+        <li>Stock ledger, reservations and receiving variances.</li>
+        <li>Document print/PDF output.</li>
+      </ul>
+    </div>
+    <div class="card"><h4>What was missing</h4>
+      <ul>
+        <li>Design tokens, type scale, spacing grid.</li>
+        <li>Consistent components, states and feedback.</li>
+        <li>Task-oriented navigation and empty/error states.</li>
+        <li>Responsive behaviour, focus states and contrast.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="principles">
+  <h2><span class="num">2.</span>Baseline principles</h2>
+  <p>These are the de facto rules of the existing UI — not written down, but visible on every screen.</p>
+  <table class="spec">
+    <thead><tr><th style="width:28%">Principle</th><th>What it looks like</th><th style="width:34%">Effect</th></tr></thead><tbody>
+    <tr><td><b>Default over designed</b></td><td>Browser buttons, native inputs, Times New Roman documents, default blue links.</td><td>The system looks like a prototype, not a company tool.</td></tr>
+    <tr><td><b>Screen-first, not task-first</b></td><td>Menus are module names; the home page is a list of links.</td><td>Users must know the process before they can find work.</td></tr>
+    <tr><td><b>Density over scanability</b></td><td>10–12 column tables, 2–3 px cell padding, no column priority.</td><td>Rows are hard to scan; important status is buried.</td></tr>
+    <tr><td><b>Text instead of states</b></td><td>“open”, “PARTIALLY DELIVERED”, red words, no badges or filters.</td><td>Status is inconsistent and invisible at a glance.</td></tr>
+    <tr><td><b>Local decisions</b></td><td>Each page picks its own heading size, button label and spacing.</td><td>Users re-learn the interface on every screen.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="foundations">
+  <h2><span class="num">3.</span>Foundations</h2>
+  <h3>3.1 Colour</h3>
+  <div class="swatches">
+    <div class="swatch"><div class="chip" style="background:#000"></div>Text · <code>#000000</code></div>
+    <div class="swatch"><div class="chip" style="background:#0000ee"></div>Link · <code>#0000EE</code></div>
+    <div class="swatch"><div class="chip" style="background:#551a8b"></div>Visited · <code>#551A8B</code></div>
+    <div class="swatch"><div class="chip" style="background:#b00020"></div>Alert · <code>#B00020</code></div>
+    <div class="swatch"><div class="chip" style="background:#f2f2f2"></div>Surface · <code>#F2F2F2</code></div>
+    <div class="swatch"><div class="chip" style="background:#e6e6e6"></div>Header · <code>#E6E6E6</code></div>
+    <div class="swatch"><div class="chip" style="background:#999"></div>Border · <code>#999999</code></div>
+    <div class="swatch"><div class="chip" style="background:#fff;border-color:#999"></div>Page · <code>#FFFFFF</code></div>
+  </div>
+  <p class="small">No brand colour, no semantic scale, no success/info colour. Red is used for every kind of
+     problem and sometimes for emphasis. Contrast is usually sufficient, but colour alone carries meaning.</p>
+
+  <h3>3.2 Typography</h3>
+  <table class="spec">
+    <thead><tr><th>Use</th><th>Font / size</th><th>Notes</th></tr></thead><tbody>
+    <tr><td>Body / tables</td><td>Arial 11–12 px</td><td>Dense; no line-height token.</td></tr>
+    <tr><td>Page heading</td><td>Arial 16–18 px bold</td><td>Often no hierarchy between h1 and h2.</td></tr>
+    <tr><td>Labels</td><td>Arial 10 px uppercase</td><td>Labels are small and low contrast.</td></tr>
+    <tr><td>Documents</td><td>Times New Roman 11–12 px</td><td>Serif only for print; no shared document style.</td></tr>
+  </tbody></table>
+
+  <h3>3.3 Spacing, shape, elevation</h3>
+  <ul>
+    <li><b>Spacing:</b> ad hoc 2/4/6/8/10 px; no 4- or 8-point scale.</li>
+    <li><b>Radius:</b> 0–2 px on inputs; documents and tables are square.</li>
+    <li><b>Elevation:</b> none; cards, panels and tables all sit flat on the page.</li>
+    <li><b>Icons:</b> none; text labels and Unicode arrows only.</li>
+    <li><b>Motion:</b> none; no loading, transition or feedback animation.</li>
+  </ul>
+</section>
+
+<section id="components">
+  <h2><span class="num">4.</span>Component inventory</h2>
+  <p>The same six components are reused everywhere, with local variations.</p>
+
+  <div class="wire">
+    <div class="cap">Buttons &amp; links — no hierarchy, three visual languages</div>
+    <div class="legacy" style="padding:12px">
+      <p><button class="lg-btn">Save</button>
+         <button class="lg-btn primary">Save</button>
+         <button class="lg-btn" disabled>Save</button>
+         <a class="lg-link" href="#">Save</a></p>
+      <p class="lg-note">The same action can be a grey button, a bold grey button or a blue link.
+         Disabled state is the browser default.</p>
+    </div>
+  </div>
+
+  <div class="wire">
+    <div class="cap">Form field — labels, inputs and errors</div>
+    <div class="legacy" style="padding:12px;max-width:520px">
+      <label>Supplier name *</label>
+      <input value="Power Point Enterprises" style="width:260px">
+      <label>Expected date</label>
+      <input value="2026-12-18" style="width:120px">
+      <label>Remarks</label>
+      <textarea rows="2" style="width:100%;font:11px Arial;border:1px solid #7f9db9"></textarea>
+      <p class="lg-note">Required marker is inconsistent. No help text, no inline error, no example format.</p>
+      <p><button class="lg-btn primary">Submit</button></p>
+    </div>
+  </div>
+
+  <div class="wire">
+    <div class="cap">Table — dense, all columns equal</div>
+    <div class="legacy" style="padding:10px">
+      <table>
+        <tr><th>RF no.</th><th>Date</th><th>Shop</th><th>Warehouse</th><th class="num">Items</th>
+            <th class="num">Req.</th><th class="num">Del.</th><th>Status</th><th>Actions</th></tr>
+        <tr><td><a class="lg-link" href="#">RF-2026-0001</a></td><td>2026-12-10 06:19</td><td>SHOP</td>
+            <td>WH</td><td class="num">1</td><td class="num">16</td><td class="num">0</td>
+            <td>open</td><td><a class="lg-link" href="#">Open</a></td></tr>
+        <tr><td><a class="lg-link" href="#">RF-2026-0002</a></td><td>2026-12-10 06:19</td><td>SHOP</td>
+            <td>WH</td><td class="num">1</td><td class="num">89</td><td class="num">46</td>
+            <td>PARTIALLY DELIVERED</td><td><a class="lg-link" href="#">Open</a></td></tr>
+      </table>
+      <p class="lg-note">No column priority, no sticky header, no empty state, no row hover.</p>
+    </div>
+  </div>
+
+  <div class="wire">
+    <div class="cap">Alerts, status and empty state</div>
+    <div class="legacy" style="padding:12px">
+      <p class="lg-alert">Low stock: 2 item(s) at or below ROP.</p>
+      <p class="lg-warn">Snoozed until 2026-12-17.</p>
+      <p class="lg-ok">Saved.</p>
+      <p><span class="lg-pill">Status: </span><span class="lg-pill">open</span> ·
+         <span class="lg-pill">PARTIALLY DELIVERED</span> ·
+         <span class="lg-pill">Cancelled</span></p>
+      <p class="lg-note">No icon, no next action, no colour system; the empty state is “No records found.”</p>
+    </div>
+  </div>
+</section>
+
+<section id="screens">
+  <h2><span class="num">5.</span>Page patterns</h2>
+  <p>Representative screens from the existing system. The layout is the same on every module: a plain
+     menu, a heading and a dense table or form.</p>
+
+  <h3>5.1 Dashboard</h3>
+  <div class="wire">
+    <div class="cap">Legacy dashboard — links first, work second</div>
+    <div class="legacy">
+      <div class="lg-top"><span class="lg-brand">3T TIRE SUPPLY</span>
+        <span class="lg-user">Hans Po · Owner · <a href="#">Logout</a></span></div>
+      <div class="lg-body">
+        <div class="lg-side">
+          <span class="lg-active">Dashboard</span>
+          <a href="#">Approvals</a>
+          <a href="#">Documents</a>
+          <hr>
+          <a href="#">Replenishments (REF)</a>
+          <a href="#">Purchase orders (PO)</a>
+          <a href="#">Requisitions (RF)</a>
+          <hr>
+          <a href="#">Stock</a>
+          <a href="#">Sales</a>
+          <a href="#">Transfers (TS)</a>
+          <a href="#">Discrepancies</a>
+        </div>
+        <div class="lg-main">
+          <h3>Dashboard</h3>
+          <p class="lg-note">Welcome. Select a module from the menu.</p>
+          <h4>Today</h4>
+          <table>
+            <tr><th>Item</th><th class="num">Count</th><th>Action</th></tr>
+            <tr><td>Replenishment forms waiting</td><td class="num">1</td><td><a class="lg-link" href="#">Open approvals</a></td></tr>
+            <tr><td>Low-stock alerts</td><td class="num">2</td><td><a class="lg-link" href="#">Open alerts</a></td></tr>
+            <tr><td>Transfers in progress</td><td class="num">1</td><td><a class="lg-link" href="#">Open transfers</a></td></tr>
+          </table>
+          <p><button class="lg-btn">Refresh</button></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="anno"><b>Weak:</b> no task grouping, no cards, no “what needs me now”; counts are just links.</div>
+
+  <h3>5.2 Requisition list</h3>
+  <div class="wire">
+    <div class="cap">Legacy RF list — every column has equal weight</div>
+    <div class="legacy">
+      <div class="lg-top"><span class="lg-brand">3T TIRE SUPPLY</span>
+        <span class="lg-user">Shann Capuyan · Shop Manager</span></div>
+      <div class="lg-main">
+        <h3>Requisitions (RF)</h3>
+        <p><input placeholder="Search..." style="width:180px"> <button class="lg-btn">Filter</button></p>
+        <table>
+          <tr><th>RF no.</th><th>Date</th><th>Shop</th><th>Warehouse</th><th class="num">Items</th>
+              <th class="num">Requested</th><th class="num">Delivered</th><th>Status</th><th>Actions</th></tr>
+          <tr><td><a class="lg-link" href="#">RF-2026-0001</a></td><td>2026-12-10 06:19</td><td>SHOP</td>
+              <td>WH</td><td class="num">1</td><td class="num">16</td><td class="num">0</td>
+              <td>open</td><td><a class="lg-link" href="#">Open</a></td></tr>
+          <tr><td><a class="lg-link" href="#">RF-2026-0002</a></td><td>2026-12-10 06:19</td><td>SHOP</td>
+              <td>WH</td><td class="num">1</td><td class="num">89</td><td class="num">46</td>
+              <td>PARTIALLY DELIVERED</td><td><a class="lg-link" href="#">Open</a></td></tr>
+        </table>
+        <p class="lg-pager"><a href="#">Previous</a> <a href="#">1</a> <a href="#">2</a> <a href="#">Next</a></p>
+      </div>
+    </div>
+  </div>
+  <div class="anno"><b>Weak:</b> date and quantity are both numeric; status has no visual weight; no “needs action” column.</div>
+
+  <h3>5.3 Purchase order document</h3>
+  <div class="wire">
+    <div class="cap">Legacy PO / print view — browser document</div>
+    <div class="legacy">
+      <div class="lg-doc">
+        <h2>PURCHASE ORDER</h2>
+        <p style="text-align:center">PO-2026-0001 · Date: 2026-12-10</p>
+        <p><b>Ship from:</b> Power Point Enterprises, Cagayan de Oro City<br>
+           <b>Ship to:</b> WH — 3T Tire Supply Warehouse</p>
+        <table>
+          <tr><th>Qty</th><th>Item</th><th>Size</th><th>Brand</th><th>Part no.</th>
+              <th class="num">Unit cost</th><th class="num">Amount</th></tr>
+          <tr><td class="num">80</td><td>ANSU 1000R20 18PR AL505</td><td>1000R20</td><td>ANSU</td>
+              <td>AL505</td><td class="num">70.00</td><td class="num">5,600.00</td></tr>
+          <tr><td colspan="6" class="num"><b>Total</b></td><td class="num"><b>5,600.00</b></td></tr>
+        </table>
+        <div class="sign"><div>Prepared by (Warehouse)</div><div>Approved by (Owner)</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="anno"><b>Weak:</b> no brand header, no document hierarchy, signature lines are browser boxes; print and screen differ.</div>
+
+  <h3>5.4 Receiving memo and variance</h3>
+  <div class="wire">
+    <div class="cap">Legacy receiving — accepted, rejected and short in one dense form</div>
+    <div class="legacy">
+      <div class="lg-top"><span class="lg-brand">3T TIRE SUPPLY</span>
+        <span class="lg-user">Mark Batiola · Warehouse Manager</span></div>
+      <div class="lg-main">
+        <h3>Receive goods — PO-2026-0001</h3>
+        <p class="lg-note">Supplier: Power Point Enterprises · Supplier DR no.: 88214</p>
+        <table>
+          <tr><th>Item</th><th class="num">Ordered</th><th class="num">Delivered</th>
+              <th class="num">Accepted</th><th class="num">Rejected</th><th>Reason</th></tr>
+          <tr><td>TIR-0018 · ANSU 1200R20 22PR BY886</td><td class="num">89</td><td class="num">46</td>
+              <td class="num">46</td><td class="num">0</td><td></td></tr>
+          <tr><td>TIR-0292 · ANSU 1000R20 18PR AL505</td><td class="num">80</td><td class="num">80</td>
+              <td class="num">78</td><td class="num">2</td><td>damaged</td></tr>
+        </table>
+        <p class="lg-alert">Short by 43 pcs on TIR-0018. Discrepancy report DR-2026-0002 opened.</p>
+        <label>Received date</label>
+        <input value="2026-12-10" style="width:110px">
+        <label>Remarks</label>
+        <input style="width:100%">
+        <p><button class="lg-btn primary">Save receiving memo</button>
+           <button class="lg-btn">Cancel</button></p>
+      </div>
+    </div>
+  </div>
+  <div class="anno"><b>Weak:</b> variance is a red sentence, not a status; the form mixes receiving and discrepancy
+    data; no signature or follow-up owner; the rejected reason is free text.</div>
+
+</section>
+
+<section id="gaps">
+  <h2><span class="num">6.</span>UX gaps in the baseline</h2>
+  <table class="spec">
+    <thead><tr><th style="width:22%">Gap</th><th>Where it shows</th><th style="width:30%">Consequence</th></tr></thead><tbody>
+    <tr><td><b>Hierarchy</b></td><td>Page title, section title and table title are the same size; no cards.</td><td>Users cannot tell what to read first.</td></tr>
+    <tr><td><b>Consistency</b></td><td>“Save”, “Submit”, “Record” for the same action; 11/12/13 px type.</td><td>Re-learning; mistakes.</td></tr>
+    <tr><td><b>Feedback</b></td><td>No success/error placement, no loading, no disabled reason.</td><td>Users repeat submissions or miss failures.</td></tr>
+    <tr><td><b>Error prevention</b></td><td>Free-text statuses and reasons; no format hints; no confirmation for destructive actions.</td><td>Invalid data and accidental cancellation.</td></tr>
+    <tr><td><b>Empty / zero states</b></td><td>“No records found.” with no next step.</td><td>New users cannot start the process.</td></tr>
+    <tr><td><b>Dense tables</b></td><td>9–12 columns at 11 px; no sticky header; actions as links.</td><td>Horizontal scrolling; missed rows.</td></tr>
+    <tr><td><b>Accessibility</b></td><td>Low-contrast labels; no visible focus; 10 px text; colour-only status.</td><td>Keyboard and low-vision users struggle.</td></tr>
+    <tr><td><b>Responsive</b></td><td>Fixed 1,000+ px tables; no mobile layout.</td><td>Unusable on phones/tablets in the warehouse.</td></tr>
+    <tr><td><b>Design debt</b></td><td>No tokens, no component library, no documentation.</td><td>Every new screen adds another variation.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="compare">
+  <h2><span class="num">7.</span>Weak vs upgraded</h2>
+  <p>The upgraded 3T system keeps the same records and adds a shared language. This table is the
+     before/after summary; the upgraded system is documented separately.</p>
+  <table class="spec">
+    <thead><tr><th style="width:20%">Dimension</th><th style="width:40%">Weak / existing</th><th>Upgraded / current</th></tr></thead><tbody>
+    <tr><td>Colour</td><td>Browser blue links, red alerts, grey headers; no tokens.</td><td>Ink/white/grey brand with semantic success, warning, danger and info tokens.</td></tr>
+    <tr><td>Type</td><td>Arial 11–12 px; 16/18 px headings; no scale.</td><td>Segoe UI 14 px base, 12/13/15/23/38 px scale, consistent line-height.</td></tr>
+    <tr><td>Spacing</td><td>2/4/6/8/10 px ad hoc.</td><td>4/8/12/16/20/24 px scale, cards and page rhythm.</td></tr>
+    <tr><td>Components</td><td>Default buttons, links and inputs; local variants.</td><td>One button system (primary/secondary/danger/ghost), fields, badges, tables, empty states.</td></tr>
+    <tr><td>Status</td><td>Plain text, inconsistent case, colour-only.</td><td>Status badge with dot + label; one tone map for the whole app.</td></tr>
+    <tr><td>Navigation</td><td>Long link list; active = bold.</td><td>Grouped, collapsible menu with icons, badges and active state.</td></tr>
+    <tr><td>Tasks</td><td>User finds work by module.</td><td>“Needs your attention”, To do, bell counts and direct actions.</td></tr>
+    <tr><td>Tables</td><td>Dense, all columns equal, no sticky header.</td><td>Prioritised columns, sticky header, row actions, empty states, responsive wrapper.</td></tr>
+    <tr><td>Feedback</td><td>No loading/error/empty pattern.</td><td>Inline validation, flash messages, disabled reasons, zero states.</td></tr>
+    <tr><td>Documents</td><td>Browser print; no shared header.</td><td>Letter PDF/print with brand header, consistent meta, signature boxes.</td></tr>
+    <tr><td>Accessibility</td><td>Small text, poor focus, colour-only.</td><td>Visible focus, 14 px base, contrast-checked tones, keyboard menus.</td></tr>
+    <tr><td>Governance</td><td>No tokens or docs.</td><td>Tokens in CSS, shared macros, documented patterns and tests.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="use">
+  <h2><span class="num">8.</span>How to use this document</h2>
+  <ol>
+    <li><b>As the “before” artefact.</b> Pair it with screenshots of the upgraded interface; the comparison
+        table gives the evaluator the delta without reading code.</li>
+    <li><b>As evidence of the problem.</b> Cite concrete gaps: no tokens, dense tables, inconsistent
+        status, missing empty states, no mobile layout.</li>
+    <li><b>Not as a template.</b> Do not copy these values into new work. The upgraded tokens and
+        components are the production reference.</li>
+    <li><b>With the legacy token appendix.</b> If you need to recreate an old screen for a screenshot,
+        use the values in section 9.</li>
+  </ol>
+  <div class="callout">
+    <b>Suggested caption:</b> “Existing system baseline (weak design system). Functional screens with no
+    shared visual language; the upgraded system replaces these ad hoc choices with tokens, components
+    and task-oriented patterns.”
+  </div>
+</section>
+
+<section id="appendix">
+  <h2><span class="num">9.</span>Appendix: legacy tokens</h2>
+  <p>These are the de facto values observed across the existing screens. They are recorded for
+     reproducibility, not recommended for reuse.</p>
+  <table class="spec">
+    <thead><tr><th>Token</th><th>Value</th><th>Use</th></tr></thead><tbody>
+    <tr><td>Text</td><td><code>#000000</code></td><td>Body and tables</td></tr>
+    <tr><td>Link</td><td><code>#0000EE</code></td><td>All links, including actions</td></tr>
+    <tr><td>Visited</td><td><code>#551A8B</code></td><td>Browser default</td></tr>
+    <tr><td>Surface</td><td><code>#FFFFFF</code> / <code>#F2F2F2</code></td><td>Page / utility bars</td></tr>
+    <tr><td>Header</td><td><code>#E6E6E6</code></td><td>Table headers, top bar</td></tr>
+    <tr><td>Border</td><td><code>#999999</code> / <code>#7F9DB9</code></td><td>Tables / inputs</td></tr>
+    <tr><td>Alert</td><td><code>#B00020</code></td><td>Any problem or emphasis</td></tr>
+    <tr><td>Font</td><td>Arial, Helvetica, sans-serif</td><td>Screen</td></tr>
+    <tr><td>Document font</td><td>Times New Roman, Times, serif</td><td>Print</td></tr>
+    <tr><td>Base size</td><td>11–12 px</td><td>Tables and body</td></tr>
+    <tr><td>Radius</td><td>0–2 px</td><td>Inputs only</td></tr>
+    <tr><td>Shadow</td><td>none</td><td>All surfaces flat</td></tr>
+  </tbody></table>
+  <p class="small">Component inventory: button, text input, select, textarea, table, pagination, inline
+     alert, plain status text, link list, print document. No modal, toast, badge, card, empty-state or
+     loading component existed as a shared pattern.</p>
+</section>
+
+<div class="footer">
+  3T Tire Supply · SIA · Weak Design System (existing baseline) · Version 1.0 ·
+  Companion to the upgraded 3T design system.
+</div>
+</div>
+</body>
+</html>

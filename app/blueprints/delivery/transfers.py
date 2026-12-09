@@ -146,6 +146,7 @@ def transfer_load(ts_id):
     if request.method == "POST":
         try:
             ts_no = dop.load_transfer(current_user(), ts_id, request.form.getlist("loaded[]"))
+            docs.sign_on_action(current_user(), "TS", ts_id, "loaded_by")
             inv.commit()
         except InventoryError as e:
             inv.rollback()

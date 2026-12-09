@@ -32,7 +32,7 @@ from .inventory_service import InventoryError
 from .roles import ALL_ROLES, ROLE_LABELS
 
 # Roles that can sign anything at all (warehouse staff never sign).
-SIGNING_ROLES = tuple(r for r in ALL_ROLES if r != "warehouse_staff")
+SIGNING_ROLES = tuple(ALL_ROLES)      # warehouse staff now sign the loading check (loaded_by)
 
 # doc_type -> list of slots. Order = order on the printed document.
 SLOTS = {
@@ -50,12 +50,14 @@ SLOTS = {
         {"key": "prepared_by", "label": "Prepared by (Warehouse)", "roles": ("warehouse_manager",), "mode": "manual"},
     ],
     "PO": [
-        {"key": "approved_by", "label": "Approved by (Owner)", "roles": ("owner",), "mode": "action"},
-        {"key": "sent_by", "label": "Sent to supplier by (Warehouse)", "roles": ("warehouse_manager",),
+        {"key": "prepared_by", "label": "Prepared by (Warehouse)", "roles": ("warehouse_manager",),
          "mode": "action"},
+        {"key": "approved_by", "label": "Approved by (Owner)", "roles": ("owner",), "mode": "action"},
     ],
     "TS": [
         {"key": "prepared_by", "label": "Prepared by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},
+        {"key": "loaded_by", "label": "Loaded and checked by (Warehouse Staff)",
+         "roles": ("warehouse_staff",), "mode": "action"},
         {"key": "released_by", "label": "Released by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},
         {"key": "driver", "label": "Driver", "roles": ("warehouse_staff", "warehouse_manager"), "mode": "captured"},
         {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager", "shop_staff"),

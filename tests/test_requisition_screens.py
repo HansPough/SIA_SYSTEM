@@ -98,27 +98,11 @@ class AlertScreenTests(Base):
         self.assertEqual(self.c.get("/requisition/alerts/1").status_code, 404)
         self.assertEqual(self.c.get("/requisition/alerts/1/dismiss").status_code, 404)
 
-    def test_dismiss_needs_a_reason_and_saves_it(self):
-        self.make_alert()
-        self.login("shopmgr")
-        r = self.c.post("/requisition/alerts/1/dismiss", data={"dismissed_reason": "   "})
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("reason is required", " ".join(self.flashes(r)))
-        self.assertEqual(self.be.one("SELECT status FROM notifications WHERE id = 1")["status"], "active")
-
-        r = self.c.post("/requisition/alerts/1/dismiss", data={"dismissed_reason": "stock already ordered"})
-        self.assertEqual(r.status_code, 302)
-        row = self.be.one("SELECT * FROM notifications WHERE id = 1")
-        self.assertEqual((row["status"], row["dismissed_reason"], row["closed_by"]),
-                         ("dismissed", "stock already ordered", self.uid["shopmgr"]))
-        self.assertIsNotNone(row["closed_at"])
-        audit = self.be.one("SELECT * FROM audit_log WHERE action = 'dismiss'")
-        self.assertEqual(audit["record_id"], 1)
-
     def test_a_dismissed_alert_is_not_reopened(self):
         self.make_alert()
-        self.login("shopmgr")
-        self.c.post("/requisition/alerts/1/dismiss", data={"dismissed_reason": "slow item"})
+        # dismiss is no longer offered in the UI; the rule is still that a closed alert is not reopened
+        self.be.execute("UPDATE notifications SET status = 'dismissed', dismissed_reason = 'slow item' WHERE id = 1")
+        self.be.commit()
         # another sale keeps the item low: Inventory makes a fresh alert, it does not reopen the old one
         self.login("shopstaff")
         self.c.post("/inventory/issues/new", data={"issue_date": "2026-10-30", "reason": "sale", "document_ref": next_invoice(),
@@ -195,12 +179,11 @@ class RequisitionFormTests(Base):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.be.one("SELECT shop_id FROM requisitions")["shop_id"], SHOP2)
 
-    def test_warehouse_and_owner_cannot_create_or_dismiss(self):
+    def test_warehouse_and_owner_cannot_create_an_rf(self):
         self.make_alert()
         for who in ("whmgr", "owner"):
             self.login(who)
             self.assertEqual(self.c.get("/requisition/rf/new").status_code, 403)
-            self.assertEqual(self.c.get("/requisition/alerts/1/dismiss").status_code, 403)
 
     def test_one_rf_per_low_stock_alert(self):
         self.be.execute("INSERT INTO notifications (notif_type, location_id, status) "

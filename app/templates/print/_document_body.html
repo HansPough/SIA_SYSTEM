@@ -142,7 +142,7 @@
       <form method="post" action="{{ url_for('documents.sign', doc_type=d.doc_type, doc_id=d.doc_id) }}" class="sign-form no-print">
         <input type="hidden" name="slot" value="{{ s.key }}">
         {{ m.signing_box() }}
-        <button type="submit" class="btn small primary">Sign</button>
+        <button type="submit" class="btn primary">Sign this line</button>
       </form>
       {% endif %}
     </div>

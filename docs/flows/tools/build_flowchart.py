@@ -173,7 +173,7 @@ class Page:
         if w is None:
             w = {
                 "process": 300, "document": 300, "decision": 300, "note": 320,
-                "start": 250, "end": 250, "connector": 240, "db": 160,
+                "start": 250, "end": 250, "connector": 240, "onpage": 36, "db": 160,
             }[kind]
 
         pad = 12
@@ -189,6 +189,9 @@ class Page:
         elif kind == "connector":
             body_font, role_font = F11, F10
             inner = w - 30
+        elif kind == "onpage":
+            body_font, role_font = F12B, F10
+            inner = w - 10
         else:
             body_font, role_font = F12, F10
 
@@ -220,6 +223,8 @@ class Page:
                 h = 48 + 13 * max(0, len(body_lines) - 1)
             elif kind == "connector":
                 h = 16 + (14 if role_lines else 0) + 15 * len(body_lines) + 26
+            elif kind == "onpage":
+                h = 36
             else:
                 h = 80
 
@@ -852,6 +857,8 @@ def node_style(n):
         return "rounded=1;arcSize=50;" + common
     if n.kind == "connector":
         return "shape=offPageConnector;size=0.16;" + common
+    if n.kind == "onpage":
+        return "ellipse;aspect=fixed;fontStyle=1;" + common
     if n.kind == "note":
         return ("shape=note;size=13;align=left;verticalAlign=middle;spacing=10;dashed=1;"
                 + common)
@@ -904,7 +911,7 @@ def emit(pages):
 
         for i, e in enumerate(p.edges):
             style = ("edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;"
-                     f"endSize=7;strokeWidth={e.width};strokeColor={e.color};fontSize=10;"
+                     f"endSize=11;strokeWidth={e.width};strokeColor={e.color};fontSize=10;"
                      "fontColor=#374151;labelBackgroundColor=#FFFFFF;"
                      f"exitX={e.exit[0]};exitY={e.exit[1]};exitDx=0;exitDy=0;"
                      f"entryX={e.entry[0]};entryY={e.entry[1]};entryDx=0;entryDy=0;")
@@ -988,7 +995,7 @@ def render_page(p, path, scale=1.6):
             dash_line(d, pts, e.color, 2)
         else:
             d.line(pts, fill=e.color, width=max(1, int(1.4 * scale)), joint="curve")
-        arrow_head(d, pts[-2], pts[-1], e.color, 8 * scale)
+        arrow_head(d, pts[-2], pts[-1], e.color, 11 * scale)
 
         if e.label:
             total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
@@ -1033,6 +1040,8 @@ def render_page(p, path, scale=1.6):
             d.polygon([(x0, y0), (x1, y0), (x1, y1 - S(n.h * 0.16)),
                        ((x0 + x1) / 2, y1), (x0, y1 - S(n.h * 0.16))],
                       fill=n.fill, outline=n.stroke, width=max(1, int(1.4 * scale)))
+        elif n.kind == "onpage":
+            d.ellipse(box, fill=n.fill, outline=n.stroke, width=max(1, int(1.6 * scale)))
         elif n.kind == "note":
             x0, y0, x1, y1 = box
             fold = S(13)

@@ -38,7 +38,7 @@
   {% if selected_rf %}<p class="muted">No reserved stock ready, or a transfer is already open.</p>
   {% else %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>RF no.</th><th>Shop</th><th class="num">Lines</th><th class="num">Units</th><th></th></tr></thead>
+    <thead><tr><th>RF no.</th><th>Shop</th><th class="num">Lines</th><th class="num">Units</th><th>Actions</th></tr></thead>
     <tbody>{% for r in candidates %}<tr><td class="nowrap">{{ r.rf_no }}</td><td>{{ r.shop }}</td><td class="num">{{ r.n_lines }}</td><td class="num">{{ r.qty }}</td><td><a class="btn small primary" href="{{ url_for('delivery.transfer_new', rf_id=r.id) }}">Create transfer</a></td></tr>
     {% else %}<tr><td colspan="5" class="muted">No reserved stock is ready for a new transfer.</td></tr>{% endfor %}</tbody>
   </table></div>{% endif %}

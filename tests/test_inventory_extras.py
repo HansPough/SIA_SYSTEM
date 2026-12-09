@@ -369,7 +369,8 @@ class RfQueueTests(Base):
         short = [x for x in self.alerts("restock") if x["reason"] == "shortage"]
         self.assertEqual([(x["item_id"]) for x in short], [B])
         self.assertIn("5 still needed", self.c.get("/inventory/rf-queue/1").get_data(as_text=True))
-        self.assertRegex(self.c.get("/inventory/rf-queue").get_data(as_text=True), r"1</td><td[^>]*>")
+        self.assertRegex(self.c.get("/inventory/rf-queue").get_data(as_text=True),
+                         r'<td class="num">1</td>\s*<td class="num">0')
         # reserving noted the RF with the warehouse manager's signature, once
         sig = self.be.all("SELECT slot, signer_name FROM document_signatures WHERE doc_type = 'RF'")
         self.assertEqual([(s["slot"], s["signer_name"]) for s in sig], [("noted_by", "whmgr")])

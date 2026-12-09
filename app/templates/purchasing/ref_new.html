@@ -10,7 +10,7 @@
   </select></td>
   <td><input type="number" name="on_hand[]" readonly></td>
   <td><input type="number" name="rop[]" readonly></td>
-  <td><select name="reason[]"><option value="below_rop">Below ROP</option><option value="shortage">Shortage (waiting RF)</option></select></td>
+  <td><select name="reason[]"><option value="below_rop">Below ROP</option><option value="shortage">Shortage (waiting RF)</option><option value="manual">Manual (not below ROP)</option></select></td>
   <td><input type="number" min="1" name="qty_requested[]"></td>
   <td><button type="button" class="btn small ghost" data-remove-row>Remove</button></td>
 </tr>
@@ -28,7 +28,7 @@
 
 <h2>Items</h2>
 <div class="table-wrap"><table class="data lines" id="lines">
-<thead><tr><th>Item</th><th class="num">Warehouse available</th><th class="num">ROP</th><th>Reason</th><th>Qty needed</th><th></th></tr></thead>
+<thead><tr><th>Item</th><th class="num">Warehouse available</th><th class="num">ROP</th><th>Reason</th><th>Qty needed</th><th>Actions</th></tr></thead>
 <tbody>
 {% if alert %}
   {% for it in alert.item_rows %}

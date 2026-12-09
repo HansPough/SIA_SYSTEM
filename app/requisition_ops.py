@@ -14,7 +14,7 @@ from . import inventory_ops as inv_ops
 from .inventory_service import InventoryError
 
 PAGE_SIZE = 50
-ALERT_STATUSES = ("active", "completed", "dismissed")
+ALERT_STATUSES = ("active", "completed")
 RF_STATUSES = ("draft", "open", "partially_delivered", "closed", "cancelled")
 
 
@@ -132,27 +132,6 @@ def snooze_alert(user, alert_id, days):
 
 def wake_alert(user, alert_id):
     snooze.wake(user, alert_id, "low_stock")
-    return alert_no(alert_id)
-
-
-def dismiss_alert(user, alert_id, reason):
-    """Dismiss an active alert with a reason. The next movement of a still-low item
-    creates a fresh alert, so a dismissed one is never reopened by itself."""
-    alert = _b().one("SELECT * FROM notifications WHERE id = :i AND notif_type = 'low_stock'", i=alert_id)
-    if alert is None or alert["location_id"] != user["location_id"]:
-        raise InventoryError("Alert not found for your shop.")
-    if alert["status"] != "active":
-        raise InventoryError("This alert is already %s." % alert["status"])
-    reason = (reason or "").strip()
-    if not reason:
-        raise InventoryError("A reason is required to dismiss an alert.")
-    if len(reason) > 300:
-        raise InventoryError("The reason can be at most 300 characters.")
-    _b().execute(
-        "UPDATE notifications SET status = 'dismissed', dismissed_reason = :r, closed_by = :u, "
-        "closed_at = CURRENT_TIMESTAMP WHERE id = :i", r=reason, u=user["id"], i=alert_id)
-    inv.write_audit(user["id"], "dismiss", "notifications", alert_id,
-                    old={"status": "active"}, new={"status": "dismissed", "reason": reason})
     return alert_no(alert_id)
 
 

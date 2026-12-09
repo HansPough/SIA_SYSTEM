@@ -54,7 +54,7 @@
       <div class="menu-panel">
         <div class="who-card"><strong>{{ my_user.name }}</strong><span>{{ role_label }}</span></div>
         <a class="btn" href="{{ url_for('auth.account') }}">My account</a>
-        {% if current_role in ['owner', 'shop_manager', 'shop_staff', 'warehouse_manager'] %}
+        {% if current_role in ['owner', 'shop_manager', 'shop_staff', 'warehouse_manager', 'warehouse_staff'] %}
         <a class="btn" href="{{ url_for('auth.signature') }}"><svg class="ico"><use href="#i-pen"/></svg>My signature</a>
         {% endif %}
         {% if dev_login %}
@@ -78,7 +78,7 @@
         {% if group.count %}<span class="nav-badge" title="{{ group.count }} waiting">{{ group.count }}</span>{% endif %}<svg class="ico chev"><use href="#i-chev"/></svg></summary>
       <div class="nav-items">
         {% for label, endpoint in group['items'] %}
-        <a href="{{ url_for(endpoint) }}" class="nav-link {{ 'active' if active_menu == endpoint else '' }}" {% if active_menu == endpoint %}aria-current="page"{% endif %}><span>{{ label }}</span>{% if nav_counts.get(endpoint) %}<span class="nav-badge">{{ nav_counts[endpoint] }}</span>{% endif %}</a>
+        <a href="{{ url_for(endpoint) }}" class="nav-link {{ 'active' if active_menu == endpoint else '' }}" {% if active_menu == endpoint %}aria-current="page"{% endif %}{% if nav_counts.get(endpoint) %} title="{{ nav_counts[endpoint] }} waiting"{% endif %}><span>{{ label }}</span>{% if nav_counts.get(endpoint) %}<span class="nav-badge">{{ nav_counts[endpoint] }}</span>{% endif %}</a>
         {% endfor %}
       </div>
     </details>

@@ -182,11 +182,11 @@ def reset_database():
 
 def build_world():
     print("Building suppliers, drivers, vehicles and signatures ...")
-    suppliers = [("Ram-Line Resources, Inc.", None, None, None,
+    suppliers = [("Ram-Line Resources, Inc.", "Jomar Delos Santos", None, None,
                   "R. Castillo St., Brgy. Lapu-lapu, Agdao, Davao City 8000", True, True),
-                 ("CLSABC Enterprises, Inc.", None, None, None,
+                 ("CLSABC Enterprises, Inc.", "Liza Tan", None, None,
                   "Osmeña St., Brgy. 31, Cagayan de Oro City, Misamis Oriental 9000", True, True),
-                 ("Power Point Enterprises", None, None, None,
+                 ("Power Point Enterprises", "Rico Villanueva", None, None,
                   "Cagayan de Oro City", False, True)]
     for name, contact, email, phone, address, regular, active in suppliers:
         x("INSERT INTO suppliers (supplier_name, contact_person, email, phone, address, is_regular, is_active) "

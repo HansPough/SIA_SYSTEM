@@ -662,9 +662,11 @@ def receive_delivery(user, ts_id, received_date, remarks, pairs, counted=None):
 
 def list_pos(warehouse_id, status="", q="", page=1):
     where, p = " AND r.warehouse_id = :w", {"w": warehouse_id}
-    if status in PO_RECEIVABLE:
+    if status in ("sent", "partially_received", "received"):
         where += " AND po.status = :st"
         p["st"] = status
+    else:
+        where += " AND po.status IN ('sent', 'partially_received', 'received')"
     if q.strip():
         where += " AND (LOWER(po.po_no) LIKE :q OR LOWER(s.supplier_name) LIKE :q)"
         p["q"] = _like(q)
@@ -673,7 +675,9 @@ def list_pos(warehouse_id, status="", q="", page=1):
     cols = ("SELECT po.id, po.po_no, po.expected_date, po.status, s.supplier_name, "
             "(SELECT COUNT(*) FROM purchase_order_items x WHERE x.po_id = po.id) AS n_items, "
             "(SELECT COALESCE(SUM(x.qty_ordered), 0) FROM purchase_order_items x WHERE x.po_id = po.id) AS qty_ordered, "
-            "(SELECT COALESCE(SUM(x.qty_received), 0) FROM purchase_order_items x WHERE x.po_id = po.id) AS qty_received ")
+            "(SELECT COALESCE(SUM(x.qty_received), 0) FROM purchase_order_items x WHERE x.po_id = po.id) AS qty_received, "
+            "(SELECT gr.id FROM goods_receipts gr WHERE gr.po_id = po.id ORDER BY gr.id DESC LIMIT 1) AS rm_id, "
+            "(SELECT gr.rm_no FROM goods_receipts gr WHERE gr.po_id = po.id ORDER BY gr.id DESC LIMIT 1) AS rm_no ")
     return _paged("SELECT COUNT(*) AS n " + frm, cols + frm + " ORDER BY po.id DESC", page, **p)
 
 
@@ -942,6 +946,23 @@ def get_receiving(rm_id, user):
         "SELECT id, report_no, status FROM discrepancy_reports WHERE rm_id = :r ORDER BY id DESC LIMIT 1",
         r=rm_id)
     return head
+
+
+def receiving_memos_for_po(po_id, user):
+    """Every RM recorded against this PO, newest first, so partial receipts stay reachable."""
+    where, p = " WHERE gr.po_id = :p", {"p": po_id}
+    if user["role"] != "owner":
+        where += " AND r.warehouse_id = :loc"
+        p["loc"] = user["location_id"]
+    return _b().all(
+        "SELECT gr.id, gr.rm_no, gr.created_at, u.full_name AS received_by_name, "
+        "(SELECT COUNT(*) FROM goods_receipt_items gi WHERE gi.rm_id = gr.id) AS n_items, "
+        "(SELECT COALESCE(SUM(gi.qty_accepted), 0) FROM goods_receipt_items gi WHERE gi.rm_id = gr.id) AS qty_accepted, "
+        "(SELECT d.id FROM discrepancy_reports d WHERE d.rm_id = gr.id ORDER BY d.id DESC LIMIT 1) AS dr_id, "
+        "(SELECT d.report_no FROM discrepancy_reports d WHERE d.rm_id = gr.id ORDER BY d.id DESC LIMIT 1) AS dr_no "
+        "FROM goods_receipts gr JOIN purchase_orders po ON po.id = gr.po_id "
+        "JOIN replenishments r ON r.id = po.ref_id JOIN users u ON u.id = gr.received_by"
+        + where + " ORDER BY gr.id DESC", **p)
 
 
 def list_discrepancies(user, status="", q="", page=1):

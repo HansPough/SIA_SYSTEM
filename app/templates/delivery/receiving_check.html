@@ -9,7 +9,7 @@
 <div class="page-head"><h1>Check goods</h1><span class="badge">{{ po.po_no }}</span></div>
 <form method="post" class="card">
 <div class="grid">
-  {{ m.field('RM no.', 'rm_no', 'text', value=next_no, readonly=True) }}
+  {{ m.field('RM no.', 'rm_no', 'text', value=next_no, readonly=True, help='assigned when you save this memo') }}
   {{ m.field('PO no.', 'po_no', 'text', value=po.po_no, readonly=True) }}
   {{ m.field('Supplier', 'supplier', 'text', value=po.supplier_name, readonly=True) }}
   {{ m.field('Supplier contact', 'supplier_contact', 'text', value=po.supplier_contact or '–', readonly=True) }}

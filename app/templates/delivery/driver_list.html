@@ -10,7 +10,7 @@
   <button class="btn" type="submit">Filter</button>
 </form>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>Driver</th><th>Contact no.</th><th>License no.</th><th>Active</th><th></th></tr></thead>
+<thead><tr><th>Driver</th><th>Contact no.</th><th>License no.</th><th>Active</th><th>Actions</th></tr></thead>
 <tbody>
 {% for r in rows %}
 <tr><td>{{ r.full_name }}</td><td>{{ r.contact_no or '–' }}</td><td>{{ r.license_no or '–' }}</td>

@@ -4,7 +4,7 @@
 <div class="page-head"><h1>Documents to sign</h1><span class="badge">{{ rows|length }}</span></div>
 <div class="card">
 <div class="table-wrap"><table class="data">
-<thead><tr><th>Document</th><th>No.</th><th>Date</th><th>Your line</th><th></th></tr></thead>
+<thead><tr><th>Document</th><th>No.</th><th>Date</th><th>Your line</th><th>Actions</th></tr></thead>
 <tbody>
 {% for r in rows %}
 <tr><td>{{ r.title }}</td><td class="nowrap">{{ r.doc_no }}</td><td>{{ r.doc_date }}</td><td>{{ r.line }}</td>

@@ -39,7 +39,7 @@
 
 <h2>Add / update agreed price</h2>
 <div class="table-wrap"><table class="data lines" id="lines">
-<thead><tr><th>Item</th><th>Agreed price</th><th>Valid from</th><th>Valid to</th><th></th></tr></thead>
+<thead><tr><th>Item</th><th>Agreed price</th><th>Valid from</th><th>Valid to</th><th>Actions</th></tr></thead>
 <tbody>
 <tr class="line-row"><td><select name="item_id[]"><option value="">-- select --</option>
   {% for i in items %}<option value="{{ i.id }}">{{ i.item_name }}</option>{% endfor %}

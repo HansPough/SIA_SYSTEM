@@ -14,7 +14,7 @@
 </form>
 <div class="table-wrap"><table class="data">
 <thead><tr><th>AR no.</th><th>TS no.</th><th>RF no.</th><th>Shop</th><th>Item</th>
-  <th class="num">On TS</th><th class="num">Accepted</th><th class="num">Rejected / short</th><th>Reason</th><th>Status</th><th></th></tr></thead>
+  <th class="num">On TS</th><th class="num">Accepted</th><th class="num">Rejected / short</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
 {% for r in res.rows %}
 <tr><td class="nowrap">{{ r.ar_no }}</td><td class="nowrap">{{ r.ts_no }}</td><td class="nowrap">{{ r.rf_no }}</td><td>{{ r.shop }}</td>

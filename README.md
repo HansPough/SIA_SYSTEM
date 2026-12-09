@@ -165,7 +165,12 @@ python scripts/seed_alerts.py
 
 It seeds **every active item at both locations**: warehouse and shop stock, ROP, max level, lead
 time and rack, opening stock-ledger rows, 3 suppliers, and agreed prices for all items from the two
-regular suppliers. Some items are deliberately at or below their ROP (about 1 in 23 warehouse items;
+regular suppliers.
+
+For a **clean walk-through with no alerts and no documents** (so you can create the RF → REF → PO →
+RM/DR → TS/AR flow yourself without alert cards in the way), load `database/seed_forms_demo.sql`
+after the items and users instead. Every item is stocked above its ROP, so the system raises no
+low-stock or restock alert, and no document is pre-created. Some items are deliberately at or below their ROP (about 1 in 23 warehouse items;
 1 in 17 shop items at zero) so the low-stock alerts, RF queue, restock alerts and reorder report have
 data. Point `DATABASE_URL` in `.env` at `inventory_test` to use it (do that before running
 `seed_alerts.py`, which reads the same setting). The seed is safe to run again.

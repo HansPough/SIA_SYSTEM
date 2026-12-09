@@ -13,7 +13,7 @@
 <tr><td>{{ l.item_name }}<input type="hidden" name="rf_item_id[]" value="{{ l.rf_item_id }}"></td>
 <td class="num">{{ l.qty_requested }}</td><td class="num">{{ l.qty_delivered }}</td><td class="num">{{ l.qty_reserved }}</td>
 <td class="num">{{ l.on_hand }}</td><td class="num">{{ l.reserved_all }}</td><td class="num">{{ l.available }}</td>
-<td>{% if l.remaining > 0 and can_reserve %}<input type="number" min="0" max="{{ l.remaining }}" name="qty_reserve[]" value="{{ l.suggest }}"><small>{{ l.remaining }} still needed</small>{% elif l.remaining > 0 %}<span class="muted">{{ l.remaining }} still needed</span>{% else %}{% if can_reserve %}<input type="hidden" name="qty_reserve[]" value="0">{% endif %}<span class="muted">Fully reserved</span>{% endif %}</td></tr>
+<td>{% if l.remaining > 0 and can_reserve %}<input type="number" min="0" max="{{ l.remaining }}" name="qty_reserve[]" value="{{ l.suggest }}" title="{{ l.remaining }} still needed">{% elif l.remaining > 0 %}<span class="muted" title="{{ l.remaining }} still needed">–</span>{% else %}{% if can_reserve %}<input type="hidden" name="qty_reserve[]" value="0">{% endif %}<span class="muted">Fully reserved</span>{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table></div>

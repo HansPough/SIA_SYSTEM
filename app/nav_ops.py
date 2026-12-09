@@ -12,7 +12,7 @@ from . import inventory_service as inv
 # What the bell says when the menu label alone would not tell you what is waiting.
 BELL_WORDS = {
     ("warehouse_manager", "purchasing.ref_list"): "REFs ready for RFQ",
-    ("owner", "purchasing.ref_list"): "REFs ready for supplier choice",
+    ("owner", "purchasing.choose_suppliers"): "REFs ready for supplier choice",
     ("warehouse_manager", "purchasing.po_list"): "POs ready to send",
 }
 
@@ -47,7 +47,8 @@ def ongoing(user):
         add("POs awaiting delivery", "purchasing.po_list", _count(
             "SELECT COUNT(*) AS n FROM purchase_orders WHERE status IN ('sent', 'partially_received')"))
         add("Transfers in progress", "delivery.transfer_list", _count(
-            "SELECT COUNT(*) AS n FROM transfer_slips WHERE status NOT IN ('closed', 'cancelled')"))
+            "SELECT COUNT(*) AS n FROM transfer_slips "
+            "WHERE status IN ('draft', 'assigned', 'loaded', 'in_transit')"))
     elif role == "shop_manager":
         add("Requisitions in progress", "requisition.rf_list", s["open_rfs"])
     elif role == "warehouse_manager" and loc:
@@ -70,7 +71,7 @@ def counts(user):
 
     if role == "owner":
         put("purchasing.approval_list", s["pending_approvals"])
-        put("purchasing.ref_list", s["refs_to_choose"])
+        put("purchasing.choose_suppliers", s["refs_to_choose"])
         put("documents.to_sign", len(docs.pending_signatures(user)))
         put("delivery.discrepancy_list", s["open_discrepancies"] + _open_variances(user))
     elif role == "shop_manager":

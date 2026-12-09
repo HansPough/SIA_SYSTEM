@@ -45,8 +45,6 @@ Movement types: `opening`, `supplier_receipt`, `transfer_out`, `transfer_in`, `i
 * **Alerts** are rows in `notifications` (+ `notification_items`). Inventory creates and updates them, you read them:
   `low_stock` for a shop (shop manager), `restock` for the warehouse. One **active** alert per type and location.
   Each item row has `current_qty`, `rop`, `suggested_qty` and a `reason` (`below_rop` or `shortage`).
-* **Dismiss** needs a reason (the table refuses `dismissed` without `dismissed_reason`). Set `closed_by` and `closed_at`.
-  A dismissed alert is not reopened by itself. The next movement of an item that is still low creates a new one.
 * **Create an RF** from an alert: use each item's `suggested_qty` as the default quantity. Number: `inv.next_doc_no("RF")`.
   Shop and warehouse must differ. Set `status = 'open'` and `submitted_at` when the shop manager submits.
   The RF then appears in the warehouse manager's **RF queue** (Inventory module). You do not build that screen.

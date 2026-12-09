@@ -8,7 +8,7 @@
 <h2>Details</h2>
 <dl class="info">
   <div><dt>Adjustment no.</dt><dd>{{ adj.adj_no }}</dd></div>
-  <div><dt>Date</dt><dd>{{ (adj.created_at|string)[:10] }}</dd></div>
+  <div><dt>Date</dt><dd>{{ (adj.created_at|string)[:16] }}</dd></div>
   <div><dt>Location</dt><dd>{{ adj.location }}</dd></div>
   <div><dt>Reason</dt><dd>{{ adj.reason|replace('_', ' ')|capitalize }}</dd></div>
   {% if adj.source_ar_id %}<div><dt>Linked AR</dt><dd>{% if ar_ok %}<a href="{{ url_for('documents.view', doc_type='AR', doc_id=adj.source_ar_id) }}">{{ adj.source_ar_no }}</a>{% else %}{{ adj.source_ar_no }}{% endif %}</dd></div>{% endif %}

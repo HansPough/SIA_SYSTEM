@@ -14,6 +14,7 @@
   <div><dt>Supplier</dt><dd>{{ rm.supplier_name }}</dd></div>
   <div><dt>Supplier DR no.</dt><dd>{{ rm.supplier_dr_no or '–' }}</dd></div>
   <div><dt>Date received</dt><dd>{{ (rm.received_date|string)[:10] }}</dd></div>
+  <div><dt>Recorded</dt><dd>{{ (rm.created_at|string)[:16] }}</dd></div>
   <div><dt>Received by</dt><dd>{{ rm.received_by_name }}</dd></div>
   {% if rm.remarks %}<div><dt>Remarks</dt><dd>{{ rm.remarks }}</dd></div>{% endif %}
 </dl>

@@ -3,7 +3,9 @@
 """Build the concise short-bond overview set (6 sheets, 8.5 x 11 in, 1/2 in margins).
 
 One module story per sheet: a short description, Start, the flow, a decision, End, and the
-central database cylinder that stores the forms.
+central database cylinder that stores the forms. The wiring is deliberately orthogonal:
+the main path is one column, exceptions branch to the right, and the database sits in a
+free block so its dashed "stored" line does not cross the flow.
 
 Run
     python docs/flows/tools/build_overview_flowchart.py
@@ -20,18 +22,19 @@ sys.path.insert(0, HERE)
 import build_flowchart as bf  # noqa: E402
 
 W, H = 850, 1100
-M = 50
-X = 60
-FW = 340
-BR = 440
-DBX, DBW = 460, 300
-TOTAL = 6
+M = 25
+X = 25
+FW = 360
+BR = 420
+DBX, DBW = 430, 395
+DATA_X = 402
+TOTAL = 7
 INK = "#111827"
 MUTED = "#4B5563"
 
 
 class Stack:
-    def __init__(self, page, x, y=126, w=FW, gap=26):
+    def __init__(self, page, x, y=126, w=FW, gap=24):
         self.page, self.x, self.y, self.w, self.gap = page, x, y, w, gap
 
     def add(self, kind, nid, text="", **kw):
@@ -44,25 +47,27 @@ class Stack:
 
 def sheet(pid, tag, desc):
     p = bf.Page(pid, tag, W, H)
-    p.text(X, 58, 640, 28, "3T Tire Supply — Proposed System Flowchart", 18, True, INK)
-    p.text(600, 64, 190, 18, tag, 10, False, MUTED, align="right")
-    p.text(X, 92, 700, 18, desc, 10, False, MUTED)
+    p.text(X, 38, 660, 28, "3T Tire Supply — Proposed System Flowchart", 18, True, INK)
+    p.text(620, 44, 205, 18, tag, 10, False, MUTED, align="right")
+    p.text(X, 72, 720, 18, desc, 10, False, MUTED)
     return p
 
 
-def database(p, x, y, names, h=210):
+def database(p, x, y, names, h=230):
     lines = ["CENTRAL DATABASE", ""] + names
     return p.add("db", f"db-{x}-{y}", x, y, "", w=DBW, h=h, lines=lines,
                  fill="#E8F1F8", stroke="#5B7C99")
 
 
 def finish(p, idx):
-    p.text(690, 1026, 100, 14, f"Sheet {idx} of {TOTAL}", 8.5, True, "#374151")
+    p.text(700, 1050, 110, 14, f"Sheet {idx} of {TOTAL}", 8.5, True, "#374151")
 
 
-def data_edge(p, node, db, x, y):
-    p.edge(node, db, exit=(1.0, 0.5), entry=(0.0, 0.5), dashed=True, color="#64748B",
-           points=[(x, node.cy), (x, y)], width=1.2)
+def data_edge(p, node, db, x, exit_y=0.5, entry_y=0.5):
+    """A plain dashed line from a form to the cylinder that stores it."""
+    ey = db.y + db.h * entry_y
+    p.edge(node, db, exit=(1.0, exit_y), entry=(0.0, entry_y), dashed=True, color="#64748B",
+           points=[(x, node.y + node.h * exit_y), (x, ey)], width=1.2)
 
 
 # --------------------------------------------------------------------------
@@ -72,33 +77,31 @@ def data_edge(p, node, db, x, y):
 
 def sheet_req():
     p = sheet("req", "Requisition",
-              "The shop manager turns a low-stock alert into a requisition form for the warehouse.")
-    s = Stack(p, X, 126)
+              "The shop manager turns a low-stock alert (or a blank form) into a requisition for the warehouse.")
+    s = Stack(p, X, 112, gap=24)
     st = s.add("start", "st", "Start", w=130, h=42)
+    f2 = s.add("connector", "f2", "From sheet 2", w=180, link="inv1")
     a2 = s.add("process", "a2", "Low-stock alert")
-    d1 = s.add("decision", "d1", "Dismiss the alert?")
     rf = s.add("document", "rf", "Generate the RF (electronic form)")
-    op = s.add("process", "op", "Submit the RF (status Open)")
+    op = s.add("process", "op", "Sign & submit the RF (status Open)")
     q = s.add("process", "q", "Queue the RF for the warehouse")
-    en = s.add("end", "en", "End", w=130, h=42)
+    cout = p.add("connector", "cout", X + 80, q.bottom + 24, "To sheet 3", w=180, link="inv2")
 
-    p.down(st, a2)
-    p.down(a2, d1)
-    p.down(d1, rf, "NO")
+    p.down(st, f2)
+    p.down(f2, a2)
+    p.down(a2, rf)
     p.down(rf, op)
     p.down(op, q)
-    p.down(q, en)
+    p.down(q, cout)
 
-    dis = p.add("process", "dis", BR, d1.y, "Dismiss the alert with a reason", w=FW)
-    dend = p.add("end", "dend", BR + 105, dis.bottom + 26, "End", w=130, h=42)
-    p.side(d1, dis)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "YES", 9, True, MUTED)
-    p.down(dis, dend)
+    db = database(p, DBX, 200,
+                  ["requisitions", "requisition_items", "document_signatures",
+                   "notifications", "audit_log"], h=230)
+    data_edge(p, rf, db, DATA_X, entry_y=0.50)
 
-    db = database(p, DBX, 560,
-                  ["requisitions", "requisition_items", "notifications",
-                   "document_signatures"], h=250)
-    data_edge(p, rf, db, 430, 650)
+    p.add("note", "opt", 430, 460,
+          "A blank RF can also be created without an alert; the alert is the usual trigger.",
+          w=300)
 
     finish(p, 1)
     return p
@@ -111,8 +114,8 @@ def sheet_req():
 
 def sheet_inv1():
     p = sheet("inv1", "Inventory 1/2",
-              "Sales and issues reduce the shop stock; the system watches the reorder point.")
-    s = Stack(p, X, 126)
+              "Sales and issues reduce the shop stock; the system watches each item's reorder point.")
+    s = Stack(p, X, 112, gap=22)
     st = s.add("start", "st", "Start", w=130, h=42)
     a2 = s.add("process", "a2", "Record a sale or issue")
     a3 = s.add("process", "a3", "Deduct the shop stock")
@@ -122,21 +125,18 @@ def sheet_inv1():
     p.down(a2, a3)
     p.down(a3, d1)
 
-    yes = p.add("process", "yes", 165, 540, "Low-stock alert", w=130)
-    no = p.add("end", "no", 440, 540, "End", w=130, h=42)
+    yes = p.add("process", "yes", X, d1.bottom + 28, "Low-stock alert", w=FW)
+    cout = p.add("connector", "cout", X + 80, yes.bottom + 24, "To sheet 1", w=180, link="req")
     p.down(d1, yes, "YES")
-    p.side(d1, no)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
-
-    cout = p.add("connector", "cout", 165, 616, "To sheet 1", w=130)
     p.down(yes, cout)
 
-    db = database(p, DBX, 126, ["items", "rop", "stock_balances", "stock_movements"], h=210)
-    data_edge(p, a3, db, 430, 300)
+    no = p.add("end", "no", BR, 430, "End", w=130, h=42)
+    p.side(d1, no, "NO")
 
-    p.add("note", "ropnote", 460, 380,
-          "The owner sets the ROP, maximum level and lead time for every item and location.",
-          w=310)
+    db = database(p, DBX, 200,
+                  ["items", "item_location_settings", "stock_balances",
+                   "stock_ledger", "stock_issues", "notifications"], h=220)
+    data_edge(p, a3, db, DATA_X, entry_y=0.50)
 
     finish(p, 2)
     return p
@@ -149,36 +149,29 @@ def sheet_inv1():
 
 def sheet_inv2():
     p = sheet("inv2", "Inventory 2/2",
-              "The warehouse reserves the request and records the stock that leaves and arrives.")
-    s = Stack(p, X, 126)
-    cin = s.add("connector", "cin", "From sheet 1", w=180)
+              "The warehouse reserves what is available, ships it, and orders the balance.")
+    s = Stack(p, X, 112, gap=22)
+    cin = s.add("connector", "cin", "From sheet 1", w=180, link="req")
     a1 = s.add("process", "a1", "Check the stock and reserve the request")
     d1 = s.add("decision", "d1", "Shortage?")
-    a2 = s.add("process", "a2", "Release the transfer slip and deduct warehouse stock")
-    a3 = s.add("process", "a3", "Sign the acknowledgment and add the received stock")
-    a4 = s.add("process", "a4", "Update the RF status")
-    en = s.add("end", "en", "End", w=130, h=42)
 
     p.down(cin, a1)
     p.down(a1, d1)
-    p.down(d1, a2, "NO")
-    p.down(a2, a3)
-    p.down(a3, a4)
-    p.down(a4, en)
 
-    alert = p.add("process", "alert", BR, d1.y, "Raise a restock alert", w=FW)
-    cout = p.add("connector", "cout", 520, alert.bottom + 26, "To sheet 4", w=180)
-    p.side(d1, alert)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "YES", 9, True, MUTED)
-    p.down(alert, cout)
+    no6 = p.add("connector", "no6", X + 80, d1.bottom + 26, "To sheet 7", w=180, link="del2")
+    p.down(d1, no6, "NO")
 
-    db = database(p, DBX, 600,
-                  ["reservations", "stock_balances", "stock_movements", "requisitions"], h=220)
-    data_edge(p, a3, db, 430, 660)
+    alert = p.add("process", "alert", BR, d1.cy + 60,
+                  "Ship what is available; raise a restock alert for the balance", w=FW)
+    cout7 = p.add("connector", "cout7", BR, alert.bottom + 24, "To sheet 7", w=180, link="del2")
+    cout4 = p.add("connector", "cout4", BR + 200, alert.bottom + 24, "To sheet 4", w=180, link="pur1")
+    p.side(d1, alert, "YES")
+    p.edge(alert, cout7, exit=(0.25, 1.0), entry=(0.5, 0.0))
+    p.edge(alert, cout4, exit=(0.75, 1.0), entry=(0.5, 0.0))
 
-    p.add("note", "adjnote", 460, 430,
-          "Approved stock adjustments change the balance and are written to the audit log.",
-          w=310)
+    db = database(p, DBX, 126,
+                  ["reservations", "stock_balances", "requisition_items", "notifications"], h=200)
+    data_edge(p, a1, db, DATA_X, entry_y=0.50)
 
     finish(p, 3)
     return p
@@ -189,40 +182,79 @@ def sheet_inv2():
 # --------------------------------------------------------------------------
 
 
-def sheet_pur():
-    p = sheet("pur", "Purchasing",
-              "The warehouse raises a replenishment form, the owner approves it, and the order is issued.")
-    s = Stack(p, X, 126)
+def sheet_pur1():
+    p = sheet("pur1", "Purchasing 1/2",
+              "The warehouse prepares the REF, the owner approves it, then either the agreed price or an RFQ is chosen.")
+    s = Stack(p, X, 112, gap=18)
     st = s.add("start", "st", "Start", w=130, h=42)
+    f3 = s.add("connector", "f3", "From sheet 3", w=180, link="inv2")
     a1 = s.add("process", "a1", "Restock alert")
     rf = s.add("document", "rf", "Generate the REF (electronic form)")
-    a2 = s.add("process", "a2", "The owner approves the REF")
-    d1 = s.add("decision", "d1", "Approved?")
+    sub = s.add("process", "sub", "Submit & sign the REF (warehouse manager)")
+    d1 = s.add("decision", "d1", "Owner approves the REF?")
+    d2 = s.add("decision", "d2", "Agreed price available?")
     rfq = s.add("document", "rfq", "Generate the RFQ (electronic form)")
-    a3 = s.add("process", "a3", "Record the quotations and choose the supplier")
-    po = s.add("document", "po", "Generate the PO (electronic form) and send it")
-    en = s.add("end", "en", "End", w=130, h=42)
 
-    p.down(st, a1)
+    p.down(st, f3)
+    p.down(f3, a1)
     p.down(a1, rf)
-    p.down(rf, a2)
-    p.down(a2, d1)
-    p.down(d1, rfq, "YES")
-    p.down(rfq, a3)
-    p.down(a3, po)
-    p.down(po, en)
+    p.down(rf, sub)
+    p.down(sub, d1)
+    p.down(d1, d2, "YES")
+    p.down(d2, rfq, "NO")
 
-    rej = p.add("process", "rej", BR, d1.y, "Cancel the REF", w=FW)
-    rend = p.add("end", "rend", BR + 105, rej.bottom + 26, "End", w=130, h=42)
-    p.side(d1, rej)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
-    p.down(rej, rend)
+    cout = p.add("connector", "cout", X + 80, rfq.bottom + 24, "To sheet 5", w=180, link="pur2")
+    p.down(rfq, cout)
+
+    rej = p.add("end", "rej", BR, d1.cy - 21, "REF rejected", w=200, h=42)
+    p.side(d1, rej, "NO")
+
+    agreed = p.add("process", "agreed", BR, d2.cy - 24,
+                   "Owner approves at the agreed price", w=FW)
+    cout2 = p.add("connector", "cout2", BR + 80, agreed.bottom + 24, "To sheet 5", w=180, link="pur2")
+    p.side(d2, agreed, "YES")
+    p.down(agreed, cout2)
 
     db = database(p, DBX, 126,
-                  ["replenishments", "rfqs", "quotations", "purchase_orders", "suppliers"], h=230)
-    data_edge(p, rf, db, 430, 290)
+                  ["replenishments", "replenishment_items", "rfqs", "rfq_items",
+                   "rfq_suppliers", "document_signatures"], h=230)
+    data_edge(p, rf, db, DATA_X, entry_y=0.35)
+    data_edge(p, rfq, db, DATA_X + 14, entry_y=0.72)
 
     finish(p, 4)
+    return p
+
+
+def sheet_pur2():
+    p = sheet("pur2", "Purchasing 2/2",
+              "Quoted or agreed, the owner's choice becomes the PO; the warehouse manager signs and sends it.")
+    s = Stack(p, X, 112, gap=22)
+    cin = s.add("connector", "cin", "From sheet 4 (RFQ)", w=220, link="pur1")
+    quotes = s.add("process", "quotes", "Record the quotations and close replies")
+    choose = s.add("process", "choose", "Owner chooses the supplier")
+    po = s.add("document", "po", "Generate & approve the PO(s) (electronic form)")
+    send = s.add("process", "send", "Sign & send the PO (warehouse manager)")
+    en = s.add("end", "en", "End", w=130, h=42)
+
+    p.down(cin, quotes)
+    p.down(quotes, choose)
+    p.down(choose, po)
+    p.down(po, send)
+    p.down(send, en)
+
+    cin2 = p.add("connector", "cin2", BR, 126, "From sheet 4 (agreed price)", w=220, link="pur1")
+    agreed = p.add("process", "agreed", BR, cin2.bottom + 24,
+                   "Owner approves at the agreed price", w=FW)
+    p.down(cin2, agreed)
+    p.edge(agreed, po, exit=(0.5, 1.0), entry=(1.0, 0.5), points=[(agreed.cx, po.cy)])
+
+    db = database(p, DBX, 600,
+                  ["replenishments", "replenishment_items", "purchase_approvals",
+                   "rfqs", "rfq_items", "rfq_suppliers", "quotations", "quotation_items",
+                   "purchase_orders", "purchase_order_items", "document_signatures"], h=290)
+    data_edge(p, po, db, DATA_X, 0.78, entry_y=0.50)
+
+    finish(p, 5)
     return p
 
 
@@ -233,76 +265,91 @@ def sheet_pur():
 
 def sheet_del1():
     p = sheet("del1", "Delivery 1/2",
-              "The warehouse receives a supplier delivery and records the accepted stock.")
-    s = Stack(p, X, 126)
+              "Every supplier delivery is recorded on an RM; short or rejected units also open a DR that a replacement resolves.")
+    s = Stack(p, X, 112, gap=18)
     st = s.add("start", "st", "Start", w=130, h=42)
     a1 = s.add("process", "a1", "Supplier delivers against the PO")
     a2 = s.add("process", "a2", "Inspect the quantities and condition")
-    d1 = s.add("decision", "d1", "Complete?")
     rm = s.add("document", "rm", "Generate the RM (electronic form)")
     a3 = s.add("process", "a3", "Add the accepted stock")
+    d1 = s.add("decision", "d1", "Short or rejected?")
     en = s.add("end", "en", "End", w=130, h=42)
 
     p.down(st, a1)
     p.down(a1, a2)
-    p.down(a2, d1)
-    p.down(d1, rm, "YES")
+    p.down(a2, rm)
     p.down(rm, a3)
-    p.down(a3, en)
+    p.down(a3, d1)
+    p.down(d1, en, "NO")
 
-    dr = p.add("document", "dr", BR, d1.y, "Generate the DR (electronic form)", w=FW)
-    fol = p.add("process", "fol", BR, dr.bottom + 26, "Follow up with the supplier", w=FW)
-    dend = p.add("end", "dend", BR + 105, fol.bottom + 26, "End", w=130, h=42)
-    p.side(d1, dr)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
+    dr = p.add("document", "dr", BR, d1.cy - 24, "Generate the DR (electronic form)", w=FW)
+    fol = p.add("process", "fol", BR, dr.bottom + 22, "Follow up with the supplier", w=FW)
+    res = p.add("process", "res", BR, fol.bottom + 22, "Replacement RM resolves the DR", w=FW)
+    dend = p.add("end", "dend", BR + 105, res.bottom + 24, "End", w=130, h=42)
+    p.side(d1, dr, "YES")
     p.down(dr, fol)
-    p.down(fol, dend)
+    p.down(fol, res)
+    p.down(res, dend)
 
-    db = database(p, DBX, 560,
-                  ["deliveries", "receiving_memos", "discrepancy_reports", "purchase_orders"], h=240)
-    data_edge(p, rm, db, 430, 640)
+    db = database(p, DBX, 126,
+                  ["goods_receipts", "goods_receipt_items", "discrepancy_reports",
+                   "discrepancy_items", "purchase_orders", "stock_ledger",
+                   "document_signatures"], h=240)
+    data_edge(p, rm, db, DATA_X, entry_y=0.35)
+    p.edge(dr, db, exit=(0.5, 0.0), entry=((dr.cx - db.x) / db.w, 1.0), dashed=True,
+           color="#64748B", width=1.2)
 
-    finish(p, 5)
+    finish(p, 6)
     return p
 
 
 # --------------------------------------------------------------------------
-# 6  delivery 2/2
+# 7  delivery 2/2
 # --------------------------------------------------------------------------
 
 
 def sheet_del2():
     p = sheet("del2", "Delivery 2/2",
-              "The warehouse transfers the reserved stock and the shop acknowledges receipt.")
-    s = Stack(p, X, 126)
-    cin = s.add("connector", "cin", "From sheet 3", w=180)
-    ts = s.add("document", "ts", "Generate the TS (electronic form)")
-    a1 = s.add("process", "a1", "Assign the driver, load the goods and release the transfer")
-    a2 = s.add("process", "a2", "Deliver the goods; the shop checks them")
+              "The warehouse prepares, loads and releases the TS; the shop checks the goods and signs the AR.")
+    s = Stack(p, X, 112, gap=15)
+    cin = s.add("connector", "cin", "From sheet 3", w=180, link="inv2")
+    ts = s.add("document", "ts", "Generate & sign the TS (warehouse manager)")
+    a1 = s.add("process", "a1", "Assign the driver and vehicle")
+    a2 = s.add("process", "a2", "Load and check (warehouse staff signs)")
+    a3 = s.add("process", "a3", "Driver signs")
+    a4 = s.add("process", "a4", "Release the TS (warehouse manager signs)")
+    a5 = s.add("process", "a5", "Deliver; the shop checks the goods")
     d1 = s.add("decision", "d1", "Match?")
     ar = s.add("document", "ar", "Sign the AR (electronic form)")
-    a3 = s.add("process", "a3", "Add the received stock and update the RF")
+    a6 = s.add("process", "a6", "Add the received stock; update the RF")
     en = s.add("end", "en", "End", w=130, h=42)
 
     p.down(cin, ts)
     p.down(ts, a1)
     p.down(a1, a2)
-    p.down(a2, d1)
+    p.down(a2, a3)
+    p.down(a3, a4)
+    p.down(a4, a5)
+    p.down(a5, d1)
     p.down(d1, ar, "YES")
-    p.down(ar, a3)
-    p.down(a3, en)
+    p.down(ar, a6)
+    p.down(a6, en)
 
-    var = p.add("process", "var", BR, d1.y, "Record the variance", w=FW)
-    p.side(d1, var)
-    p.text(d1.right + 8, d1.cy - 26, 40, 16, "NO", 9, True, MUTED)
-    p.edge(var, ar, exit=(0.5, 1.0), entry=(1.0, 0.5),
-           points=[(var.cx, ar.cy)])
+    var = p.add("process", "var", BR, d1.cy - 24, "Record the variance", w=FW)
+    p.side(d1, var, "NO")
+    cb1 = p.add("onpage", "cb1", var.cx - 18, var.bottom + 16, "B", w=36, h=36)
+    p.down(var, cb1)
+    cb2 = p.add("onpage", "cb2", ar.right + 18, ar.cy - 18, "B", w=36, h=36)
+    p.edge(cb2, ar, exit=(0.0, 0.5), entry=(1.0, 0.5))
 
     db = database(p, DBX, 126,
-                  ["transfer_slips", "acknowledgements", "stock_movements", "requisitions"], h=230)
-    data_edge(p, ts, db, 430, 210)
+                  ["transfer_slips", "transfer_slip_items", "reservations",
+                   "acknowledgment_receipts", "acknowledgment_receipt_items",
+                   "stock_ledger", "requisitions", "document_signatures"], h=240)
+    data_edge(p, ts, db, DATA_X, entry_y=0.35)
+    data_edge(p, ar, db, DATA_X + 14, exit_y=0.05, entry_y=0.80)
 
-    finish(p, 6)
+    finish(p, 7)
     return p
 
 
@@ -312,7 +359,8 @@ def sheet_del2():
 
 
 def main():
-    pages = [sheet_req(), sheet_inv1(), sheet_inv2(), sheet_pur(), sheet_del1(), sheet_del2()]
+    pages = [sheet_req(), sheet_inv1(), sheet_inv2(), sheet_pur1(), sheet_pur2(),
+             sheet_del1(), sheet_del2()]
 
     problems = bf.validate(pages)
     out_dir = bf.FLOWS
@@ -324,7 +372,8 @@ def main():
     with open(target, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(xml)
 
-    slugs = ["requisition", "inventory-1", "inventory-2", "purchasing", "delivery-1", "delivery-2"]
+    slugs = ["requisition", "inventory-1", "inventory-2", "purchasing-1",
+             "purchasing-2", "delivery-1", "delivery-2"]
     for i, p in enumerate(pages):
         path = os.path.join(preview, f"sheet-{i + 1:02d}-{slugs[i]}.png")
         bf.render_page(p, path)
