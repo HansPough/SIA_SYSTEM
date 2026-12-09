@@ -4,8 +4,9 @@ Rules (all enforced here, in one place):
 
   * The signer's NAME and ROLE always come from the logged-in account.
     Nothing is typed, so nobody can sign as somebody else.
-  * Only managers (and the owner) sign. Staff are shown as "prepared by"
-    text on the document and never need a signature.
+  * Signing is limited to the roles listed on each line. Warehouse staff never
+    need a signature; shop staff and the shop manager sign the receipt when
+    they accept a delivery.
   * A signed line is FINAL. It cannot be replaced or removed.
   * Each signature stores a SHA-256 fingerprint of the document content at
     that moment. If the document is changed afterwards, the document page and
@@ -28,7 +29,10 @@ import json
 
 from . import inventory_service as inv
 from .inventory_service import InventoryError
-from .roles import ROLE_LABELS
+from .roles import ALL_ROLES, ROLE_LABELS
+
+# Roles that can sign anything at all (warehouse staff never sign).
+SIGNING_ROLES = tuple(r for r in ALL_ROLES if r != "warehouse_staff")
 
 # doc_type -> list of slots. Order = order on the printed document.
 SLOTS = {
@@ -47,15 +51,18 @@ SLOTS = {
     ],
     "PO": [
         {"key": "approved_by", "label": "Approved by (Owner)", "roles": ("owner",), "mode": "action"},
-        {"key": "sent_by", "label": "Sent to supplier by", "roles": ("warehouse_manager",), "mode": "action"},
+        {"key": "sent_by", "label": "Sent to supplier by (Warehouse)", "roles": ("warehouse_manager",),
+         "mode": "action"},
     ],
     "TS": [
         {"key": "released_by", "label": "Released by (Warehouse)", "roles": ("warehouse_manager",), "mode": "action"},
         {"key": "driver", "label": "Driver", "roles": ("warehouse_staff", "warehouse_manager"), "mode": "captured"},
-        {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager",), "mode": "action"},
+        {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager", "shop_staff"),
+         "mode": "action"},
     ],
     "AR": [
-        {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager",), "mode": "action"},
+        {"key": "received_by", "label": "Received by (Shop)", "roles": ("shop_manager", "shop_staff"),
+         "mode": "action"},
     ],
     "RM": [
         {"key": "checked_by", "label": "Checked by (Warehouse)", "roles": ("warehouse_manager",), "mode": "manual"},

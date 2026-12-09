@@ -197,8 +197,8 @@ class ScreenTests(unittest.TestCase):
         self.login("shopmgr")                                                      # wrong location
         r = self.c.get("/inventory/adjustments/%d/review" % adj)
         self.assertEqual(r.status_code, 302)
-        self.login("owner")                                                        # owner only notified
-        self.assertEqual(self.c.get("/inventory/adjustments/%d/review" % adj).status_code, 302)
+        self.login("owner")                                                        # the owner can review any adjustment
+        self.assertEqual(self.c.get("/inventory/adjustments/%d/review" % adj).status_code, 200)
         self.login("whmgr")
         self.assertIn("Review and decide", self.c.get("/inventory/adjustments/%d" % adj).get_data(as_text=True))
         r = self.c.post("/inventory/adjustments/%d/review" % adj, data={"decision": "approve", "review_remarks": ""})
@@ -210,6 +210,18 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual((led["qty_change"], led["ref_type"]), (-2, "ADJ"))
         r = self.c.post("/inventory/adjustments/%d/review" % adj, data={"decision": "approve", "review_remarks": "again"})
         self.assertEqual(self.bal(TIRE_A, 1), 8)                                   # cannot apply twice
+
+    def test_the_owner_decides_any_adjustment_without_a_reason_but_a_manager_needs_one(self):
+        adj = self.raise_adjustment("whstaff")                                     # raised by staff, not by a manager
+        self.login("owner")
+        r = self.c.post("/inventory/adjustments/%d/review" % adj, data={"decision": "approve", "review_remarks": ""})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.bal(TIRE_A, 1), 8)
+        self.assertEqual(self.be.one("SELECT status FROM stock_adjustments")["status"], "approved")
+        adj2 = self.raise_adjustment("whstaff", actual="6")
+        self.login("whmgr")
+        r = self.c.post("/inventory/adjustments/%d/review" % adj2, data={"decision": "reject", "review_remarks": ""})
+        self.assertIn("Remarks are required", " ".join(self.flashes(r)))           # a manager still explains
 
     def test_reject_leaves_stock_alone(self):
         adj = self.raise_adjustment("shopstaff")

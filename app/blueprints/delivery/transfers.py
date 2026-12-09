@@ -61,7 +61,7 @@ def transfer_new():
 
 
 @bp.route("/transfers/<int:ts_id>")
-@roles_required("warehouse_manager", "warehouse_staff", "shop_manager", "owner")
+@roles_required("warehouse_manager", "warehouse_staff", "shop_manager", "shop_staff", "owner")
 def transfer_detail(ts_id):
     ts = dop.get_transfer(ts_id, current_user())
     if ts is None:

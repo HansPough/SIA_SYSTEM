@@ -2,9 +2,7 @@
 {% block title %}Log in{% endblock %}
 {% block content %}
 <div class="login card">
-  <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="{{ company }}" class="login-logo">
   <h1>{{ company|upper }}</h1>
-  <p class="sub">Inventory &amp; Operations</p>
   <form method="post" action="{{ url_for('auth.login', next=next) }}">
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <div class="field"><label for="username">Username</label>

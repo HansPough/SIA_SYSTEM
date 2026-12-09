@@ -9,7 +9,7 @@
   {{ m.field('Supplier', 'supplier', 'text', value=po.supplier_name, readonly=True) }}
   {{ m.field('REF no.', 'ref_no', 'text', value=po.ref_no, readonly=True) }}
   {{ m.field('Total', 'total', 'text', value=po.total_amount|money, readonly=True) }}
-  {{ m.field('Expected delivery', 'expected_date', 'date',
+  {{ m.field('Due date', 'expected_date', 'date',
              value=f.get('expected_date', (po.expected_date|string)[:10] if po.expected_date else '')) }}
   {{ m.field('Terms', 'terms', 'text', value=f.get('terms', po.terms or ''), col=2,
              help='printed on the PO') }}

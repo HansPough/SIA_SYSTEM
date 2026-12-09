@@ -12,7 +12,6 @@ from .. import report_ops
 from ..session_user import current_user, scope_location
 
 bp = Blueprint("dashboard", __name__)
-signing_roles = ("owner", "shop_manager", "warehouse_manager")
 
 
 @bp.route("/")
@@ -24,7 +23,7 @@ def index():
     to_sign, no_signature = 0, False
     try:
         user = current_user()
-        if role in signing_roles:
+        if role in signing.SIGNING_ROLES:
             no_signature = not signing.user_has_signature(user["id"])
         if role in ("owner", "warehouse_manager"):
             to_sign = len(docs.pending_signatures(user))

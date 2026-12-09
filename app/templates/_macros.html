@@ -1,4 +1,4 @@
-{% macro field(label, name, type='text', value='', readonly=False, required=False, options=None, col=1, help='') -%}
+{% macro field(label, name, type='text', value='', readonly=False, required=False, options=None, col=1, help='', autocomplete='') -%}
 <div class="field span-{{ col }}">
   {% if type == 'checkbox' -%}
     <label class="check"><input type="checkbox" id="{{ name }}" name="{{ name }}" {% if value %}checked{% endif %}> {{ label }}{% if help %} <small>{{ help }}</small>{% endif %}</label>
@@ -16,7 +16,7 @@
     {%- elif type == 'sign' -%}
       <div class="sign-line"></div>
     {%- else -%}
-      <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ value }}" {% if readonly %}readonly{% endif %} {% if required %}required{% endif %}>
+      <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ value }}" {% if readonly %}readonly{% endif %} {% if required %}required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}>
     {%- endif %}
     {% if help and type != 'sign' %}<small>{{ help }}</small>{% endif %}
   {%- endif %}
@@ -33,18 +33,13 @@
 {% else %}<p class="muted">{{ res.total }} row{{ '' if res.total == 1 else 's' }}</p>{% endif %}
 {%- endmacro %}
 
-{#- "You are signing as ..." box shown above every Sign button. Name and role come from the account. -#}
-{% macro signing_box(text) -%}
+{#- One line above every Sign button: the account's saved signature and the name it signs as. -#}
+{% macro signing_box() -%}
 {% set s = signer_info() %}
-<div class="signing-box">
-  <div class="signing-who">
-    {% if s.signature_data %}<img class="signature-img" src="{{ s.signature_data }}" alt="Your signature">{% else %}<span class="signing-blank"></span>{% endif %}
-    <div><span class="signing-label">Signing as</span><strong>{{ s.name }}</strong><small>{{ s.role_label }}</small></div>
-  </div>
-  <p>{{ text }}</p>
-  {% if not s.signature_data %}<p class="signing-hint">You have not saved a drawn signature yet, so your name and the time will be stamped.
-    <a href="{{ url_for('auth.signature') }}">Add your signature</a> (10 seconds, once).</p>{% endif %}
-</div>
+<p class="signing-line">
+  {% if s.signature_data %}<img class="signature-img" src="{{ s.signature_data }}" alt="Signature of {{ s.name }}">{% endif %}
+  <strong>{{ s.name }}</strong>{% if not s.signature_data %} <a href="{{ url_for('auth.signature') }}">Add signature</a>{% endif %}
+</p>
 {%- endmacro %}
 {#- Snooze: silent for a few days, the alert stays open. -#}
 {% macro snooze_form(action, small=False) -%}

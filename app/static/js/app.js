@@ -29,21 +29,6 @@
     nav.addEventListener("click", function (e) { if (e.target.closest("a") && compact.matches) { setDrawer(false); } });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && compact.matches) { setDrawer(false); } });
   }
-  // "Print" prints just its own document (a page can show two, for example a TS and its AR).
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-print-doc]");
-    if (!btn) { return; }
-    var doc = btn.closest(".doc");
-    document.body.classList.add("print-one");
-    if (doc) { doc.classList.add("print-target"); }
-    var done = function () {
-      document.body.classList.remove("print-one");
-      if (doc) { doc.classList.remove("print-target"); }
-      window.removeEventListener("afterprint", done);
-    };
-    window.addEventListener("afterprint", done);
-    window.print();
-  });
   // The bell and the user menu close when you click elsewhere or press Escape.
   document.addEventListener("click", function (e) {
     document.querySelectorAll("details.menu[open]").forEach(function (m) { if (!m.contains(e.target)) { m.open = false; } });
@@ -330,23 +315,11 @@ document.addEventListener("change", function (e) {
   var byItem = prices[sel.value] || {};
   document.querySelectorAll("#quote-lines tr[data-item-id]").forEach(function (row) {
     var input = row.querySelector("input[name='unit_price[]']");
-    var flag = row.querySelector(".agreed-flag");
     var agreed = byItem[row.getAttribute("data-item-id")];
-    if (input) {
-      input.value = agreed || "";
-      if (agreed) { input.setAttribute("data-from-agreed", "1"); }
-      else { input.removeAttribute("data-from-agreed"); }
-    }
-    if (flag) { flag.style.display = agreed ? "" : "none"; }
+    if (!input) { return; }
+    input.value = agreed || "";
+    syncQuotationLine(row);
   });
-});
-// A price the user typed is their own answer, so the agreed-price badge goes away.
-document.addEventListener("input", function (e) {
-  if (!e.target.matches("input[data-from-agreed]")) { return; }
-  var row = e.target.closest("tr");
-  var flag = row && row.querySelector(".agreed-flag");
-  if (flag) { flag.style.display = "none"; }
-  e.target.removeAttribute("data-from-agreed");
 });
 // Supplier receiving: accepted and rejected fill each other from delivered.
 // The server applies the same rule when one box is left blank.
@@ -449,41 +422,74 @@ function updateDiff(row) {
   });
 })();
 
-// ---- Quotation lines: "Not offered" ---------------------------------------------------------------
-// A line the supplier did not offer has quantity 0 and no price; the server skips it. The tick and the
-// quantity stay in step, the price box stops asking for a minimum on such a line, and a price of 0 on an
-// offered line gets a plain message instead of the browser's. Nothing is disabled: the form sends quantity,
-// price and lead time as parallel lists, and a missing field would shift every later value onto the wrong item.
+// ---- Quotation lines: a zero quantity means the supplier did not offer that item --------------------
+// The server skips a zero-quantity line. The price box stops asking for a minimum on such a line, and a
+// price of 0 on an offered line gets a plain message instead of the browser's. Nothing is disabled: the
+// form sends quantity, price and lead time as parallel lists, and a missing field would shift every
+// later value onto the wrong item.
 (function () {
-  function sync(row) {
+  window.syncQuotationLine = function (row) {
     var qty = row.querySelector('input[name="qty_offered[]"]');
     var price = row.querySelector('input[name="unit_price[]"]');
-    var box = row.querySelector("[data-not-offered]");
     if (!qty || !price) { return; }
     if (!price.hasAttribute("data-min")) { price.setAttribute("data-min", price.getAttribute("min") || "0.01"); }
     var off = (parseInt(qty.value, 10) || 0) === 0;
-    if (box) { box.checked = off; }
     if (off) { price.removeAttribute("min"); } else { price.setAttribute("min", price.getAttribute("data-min")); }
-    price.setCustomValidity(!off && !(parseFloat(price.value) > 0) ? "Enter the price, or tick Not offered." : "");
+    price.setCustomValidity(!off && !(parseFloat(price.value) > 0) ? "Enter the price, or set the quantity to 0." : "");
     row.classList.toggle("line-off", off);
+  };
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"], input[name="unit_price[]"]')) { window.syncQuotationLine(e.target.closest("tr")); }
+  });
+  document.querySelectorAll("tr[data-item-id]").forEach(window.syncQuotationLine);
+})();
+
+// ---- Quotation summary: subtotal, VAT and total while the reply is being typed ---------------------
+// The supplier's reply states the VAT treatment; the RFQ states whether entered prices include it.
+// VAT-exclusive: VAT is added on top. VAT-inclusive: the entered total is split back into net + VAT.
+(function () {
+  var box = document.querySelector("[data-quote-summary]");
+  if (!box) { return; }
+  var rates = {standard: 12, zero_rated: 0, exempt: 0, export: 0};
+  var labels = {standard: "12%", zero_rated: "0% (zero-rated)", exempt: "Exempt", export: "0% (export)"};
+  var inclusive = box.getAttribute("data-price-basis") === "inclusive";
+  function mode() {
+    var sel = document.getElementById("vat_mode");
+    return (sel && sel.value) || box.getAttribute("data-vat-mode") || "standard";
+  }
+  function money(n) {
+    return "\u20B1" + n.toLocaleString("en-PH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+  function update() {
+    var current = mode();
+    var rate = rates.hasOwnProperty(current) ? rates[current] : 12;
+    var entered = 0;
+    document.querySelectorAll("#quote-lines tr[data-item-id]").forEach(function (row) {
+      var qty = parseFloat((row.querySelector('input[name="qty_offered[]"]') || {}).value) || 0;
+      var price = parseFloat((row.querySelector('input[name="unit_price[]"]') || {}).value) || 0;
+      if (qty > 0 && price > 0) { entered += qty * price; }
+    });
+    var subtotal = entered;
+    var vat = entered * rate / 100;
+    if (inclusive) {
+      vat = entered - entered / (1 + rate / 100);
+      subtotal = entered - vat;
+    }
+    var total = inclusive ? entered : entered + vat;
+    var set = function (sel, text) {
+      var node = box.querySelector(sel);
+      if (node) { node.textContent = text; }
+    };
+    set("[data-quote-subtotal]", entered ? money(subtotal) : "\u2013");
+    set("[data-quote-vat]", entered ? money(vat) : "\u2013");
+    set("[data-quote-total]", entered ? money(total) : "\u2013");
+    set("[data-quote-vat-label]", labels[current] || "12%");
   }
   document.addEventListener("input", function (e) {
-    if (e.target && e.target.matches && e.target.matches('input[name="qty_offered[]"], input[name="unit_price[]"]')) { sync(e.target.closest("tr")); }
+    if (e.target && e.target.closest && e.target.closest("#quote-lines")) { update(); }
   });
   document.addEventListener("change", function (e) {
-    if (!e.target || !e.target.matches || !e.target.matches("[data-not-offered]")) { return; }
-    var row = e.target.closest("tr");
-    var qty = row.querySelector('input[name="qty_offered[]"]');
-    var price = row.querySelector('input[name="unit_price[]"]');
-    if (e.target.checked) {
-      qty.setAttribute("data-was", qty.value); price.setAttribute("data-was", price.value);
-      qty.value = 0; price.value = "";
-    } else {
-      var was = qty.getAttribute("data-was");
-      qty.value = was && was !== "0" ? was : row.getAttribute("data-requested");
-      price.value = price.getAttribute("data-was") || "";
-    }
-    sync(row);
+    if (e.target && (e.target.id === "supplier_id" || e.target.id === "vat_mode")) { setTimeout(update, 0); }
   });
-  document.querySelectorAll("tr[data-item-id]").forEach(sync);
+  update();
 })();

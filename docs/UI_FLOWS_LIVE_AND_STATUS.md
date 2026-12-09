@@ -9,13 +9,13 @@ The business flow is unchanged, and every screen now has exactly one job:
 
 | Step | Screen | Who |
 |---|---|---|
-| Low stock appears | Requisition → Low-stock alerts | Shop manager |
+| Low stock appears | Inventory → Low-stock alerts | Shop manager |
 | Ask for stock | Requisition → Requisitions (RF) → New | Shop manager |
 | Reserve stock | Inventory → RF queue → Review | Warehouse manager |
 | Send stock | Delivery → Transfers (TS) → New | Warehouse manager |
 | Load, sign, release | Transfer page → Load check → Driver sign → Release | Warehouse staff / manager |
 | Receive at shop | Delivery → Incoming deliveries → Receive | Shop manager |
-| Restock warehouse | Purchasing → Restock alerts → Replenishments (REF) | Warehouse manager |
+| Restock warehouse | Inventory → Restock alerts → Replenishments (REF) | Warehouse manager |
 | Quote and choose | REF page → RFQ (one per round) → Quotation → Choose suppliers (per-item split preview) | Warehouse manager |
 | Approve | To do → Approvals | Owner |
 | Send and receive goods | Purchase orders (PO) → Supplier receiving | Warehouse manager / staff |

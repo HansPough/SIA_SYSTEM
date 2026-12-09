@@ -17,8 +17,6 @@ from . import live as live_state
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    from . import purchasing_ops
-    purchasing_ops.MASK_SUPPLIERS = app.config["MASK_SUPPLIERS"]
     db.init_app(app)
     # Updated styling and navigation must get new URLs after a deployment.
     asset_versions = {
@@ -71,6 +69,28 @@ def create_app():
         g._nav_counts = counts
         return counts
 
+    def _nav_ongoing():
+        """Bell-only rows for work already under way, worked out once per request."""
+        if not session.get("user_id"):
+            return []
+        cached = getattr(g, "_nav_ongoing", None)
+        if cached is not None:
+            return cached
+        rows = []
+        try:
+            from . import nav_ops
+            from .session_user import current_user
+            rows = nav_ops.ongoing(current_user())
+        except Exception:
+            app.logger.warning("Ongoing work unavailable", exc_info=True)
+            try:
+                from . import inventory_service as inv
+                inv.rollback()
+            except Exception:
+                pass
+        g._nav_ongoing = rows
+        return rows
+
     def _live_rev():
         """The token the browser compares so other users' saves appear by themselves."""
         cached = getattr(g, "_live_rev", None)
@@ -105,13 +125,18 @@ def create_app():
             g_["count"] = sum(counts.get(endpoint, 0) for _l, endpoint in g_["items"])
         attention = [(BELL_WORDS.get((role, endpoint), label), endpoint, counts[endpoint]) for label, endpoint in entries
                      if label != "--" and counts.get(endpoint)]
+        listed = {endpoint for _label, endpoint, _n in attention}
+        for label, endpoint, n in _nav_ongoing():
+            if endpoint not in listed:
+                attention.append((label, endpoint, n))
+        attention_total = sum(n for _l, _e, n in attention)
         return {
             "asset_versions": asset_versions,
             "menu_groups": groups,
             "nav_counts": counts,
             "attention": attention,
-            "attention_total": sum(n for _l, _e, n in attention),
-            "live_rev": "%d:%d" % (_live_rev(), sum(counts.values())),
+            "attention_total": attention_total,
+            "live_rev": "%d:%d" % (_live_rev(), attention_total),
             "live_page": live_state.is_live_page(request.endpoint),
             "active_menu": active_menu,
             "current_role": role,
@@ -173,7 +198,6 @@ def create_app():
     def signer_info():
         """Who a signature button will sign as: read from the account, never typed."""
         from . import inventory_service as inv
-        from .roles import ROLE_LABELS
         uid = session.get("user_id")
         row = None
         if uid:
@@ -182,7 +206,6 @@ def create_app():
             except Exception:
                 inv.rollback()
         return {"name": (row or {}).get("full_name") or session.get("user_name") or "",
-                "role_label": ROLE_LABELS.get(session.get("role"), ""),
                 "signature_data": (row or {}).get("signature_data")}
 
     @app.template_filter("po_status")

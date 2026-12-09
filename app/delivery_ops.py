@@ -167,7 +167,7 @@ def save_vehicle(user, vehicle_id, data):
 def list_transfers(user, status="", q="", page=1):
     where, p = "", {}
     role = user["role"]
-    if role == "shop_manager":
+    if role in ("shop_manager", "shop_staff"):
         where += " AND t.to_location_id = :loc"
         p["loc"] = user["location_id"]
     elif role not in ("owner",):
@@ -221,7 +221,7 @@ def get_transfer(ts_id, user):
         return None
     role = user["role"]
     allowed = (role == "owner"
-               or (role == "shop_manager" and head["to_location_id"] == user["location_id"]
+               or (role in ("shop_manager", "shop_staff") and head["to_location_id"] == user["location_id"]
                    and head["status"] in ("in_transit", "delivered", "delivered_with_variance"))
                or (role in ("warehouse_manager", "warehouse_staff")
                    and head["from_location_id"] == user["location_id"]))
@@ -454,10 +454,10 @@ def list_incoming(shop_id, status="", q="", page=1):
             "(SELECT ar.id FROM acknowledgment_receipts ar WHERE ar.ts_id = t.id LIMIT 1) AS ar_id, "
             "(SELECT COUNT(*) FROM acknowledgment_receipt_items ai "
             " JOIN transfer_slip_items ti ON ti.id = ai.ts_item_id "
-            " WHERE ti.ts_id = t.id AND ai.qty_received < ai.qty_expected) AS n_variance, "
+            "WHERE ti.ts_id = t.id AND ai.qty_received < COALESCE(ti.qty_needed, ai.qty_expected)) AS n_variance, "
             "(SELECT COUNT(*) FROM acknowledgment_receipt_items ai "
             " JOIN transfer_slip_items ti ON ti.id = ai.ts_item_id "
-            " WHERE ti.ts_id = t.id AND ai.qty_received < ai.qty_expected "
+            "WHERE ti.ts_id = t.id AND ai.qty_received < COALESCE(ti.qty_needed, ai.qty_expected) "
             " AND ai.variance_resolved_at IS NULL) AS n_open_variance ")
     return _paged("SELECT COUNT(*) AS n " + frm, cols + frm + " ORDER BY t.id DESC", page, **p)
 
@@ -481,14 +481,15 @@ def list_shop_variances(user, status="", page=1):
     frm = ("FROM acknowledgment_receipt_items ari "
            "JOIN acknowledgment_receipts ar ON ar.id = ari.ar_id "
            "JOIN transfer_slips t ON t.id = ar.ts_id "
+           "JOIN transfer_slip_items tsi ON tsi.id = ari.ts_item_id "
            "JOIN requisitions r ON r.id = t.rf_id "
            "JOIN items i ON i.id = ari.item_id "
            "JOIN locations s ON s.id = t.to_location_id "
-           "WHERE ari.qty_received < ari.qty_expected" + where)
+           "WHERE ari.qty_received < COALESCE(tsi.qty_needed, ari.qty_expected)" + where)
     cols = ("SELECT ari.id, ar.id AS ar_id, t.id AS ts_id, ar.ar_no, t.ts_no, r.rf_no, "
             "s.code AS shop, i.item_code, i.item_name, "
-            "ari.qty_expected, ari.qty_received, "
-            "ari.qty_expected - ari.qty_received AS qty_rejected, ari.variance_reason, "
+            "COALESCE(tsi.qty_needed, ari.qty_expected) AS qty_expected, ari.qty_received, "
+            "COALESCE(tsi.qty_needed, ari.qty_expected) - ari.qty_received AS qty_rejected, ari.variance_reason, "
             "ari.variance_resolved_at ")
     res = _paged("SELECT COUNT(*) AS n " + frm,
                  cols + frm + " ORDER BY CASE WHEN ari.variance_resolved_at IS NULL THEN 0 ELSE 1 END, "
@@ -498,7 +499,7 @@ def list_shop_variances(user, status="", page=1):
 
 def receive_form(ts_id, user):
     ts = get_transfer(ts_id, user)
-    if ts is None or user["role"] != "shop_manager" or ts["status"] != "in_transit":
+    if ts is None or user["role"] not in ("shop_manager", "shop_staff") or ts["status"] != "in_transit":
         return None
     return ts
 
@@ -518,7 +519,8 @@ def _resolve_shop_variances(rf_id, user_id, ar_no):
         rows = _b().all(
             "SELECT ari.id FROM acknowledgment_receipt_items ari "
             "JOIN transfer_slip_items tsi ON tsi.id = ari.ts_item_id "
-            "WHERE tsi.rf_item_id = :ri AND ari.qty_received < ari.qty_expected "
+            "WHERE tsi.rf_item_id = :ri "
+            "AND ari.qty_received < COALESCE(tsi.qty_needed, ari.qty_expected) "
             "AND ari.variance_resolved_at IS NULL", ri=line["id"])
         for row in rows:
             _b().execute("UPDATE acknowledgment_receipt_items "
@@ -541,8 +543,8 @@ def receive_delivery(user, ts_id, received_date, remarks, pairs, counted=None):
     earlier variance is marked resolved automatically.
     Returns (ar_no, has_variance, resolved_variance_count).
     """
-    if user["role"] != "shop_manager":
-        raise InventoryError("Only the shop manager signs the acknowledgment receipt.")
+    if user["role"] not in ("shop_manager", "shop_staff"):
+        raise InventoryError("Only the shop manager or shop staff can sign the acknowledgment receipt.")
     ts = get_transfer(ts_id, user)
     if ts is None:
         raise InventoryError("Transfer slip not found for your shop.")

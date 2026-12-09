@@ -7,6 +7,19 @@ screens refresh when another user saves, and every status word has one colour (g
 waiting, red = stopped, blue = in progress, grey = draft). See `docs/UI_FLOWS_LIVE_AND_STATUS.md`.
 
 See `docs/MODULE1_REQUISITION.md`, `docs/MODULE3_PURCHASING.md`, `docs/MODULE4_DELIVERY.md`, `docs/STOCK_CORE_FOR_OTHER_MODULES.md` and `docs/ADMIN_AND_DOCUMENTS.md`.
+The system flowchart for Requisition, Inventory, Purchasing and Delivery is `docs/flows/proposed_system_v6.drawio`
+(6 printable short-bond sheets, ½-inch margins; page map in `docs/flows/FLOWCHART.md`).
+The existing (manual) counterpart is `docs/flows/existing_system.drawio` (5 sheets).
+
+## Client
+
+**3T Tire Supply** (also listed as 3T Tire Supply and Gen. Mdse. Inc.) — tire dealer and automotive
+repair shop.
+
+- **Shop:** Don Anselmo Bernad Avenue (corner Mabini Street Extension / New Annex / Carmen Annex),
+  Ozamiz City, 7200 Misamis Occidental
+- **Warehouse:** 5R2X+P8H, Valconcha, Ozamiz City, Misamis Occidental
+- **Phone:** (088) 521-1749 · +63 948 803 3569 · +63 917 158 3202 · (088) 521-0048
 
 ## Run it (Windows PowerShell)
 
@@ -47,8 +60,8 @@ python scripts/backfill_shop_variances.py   # once, to return old shop shortfall
 ```
 
 Log in at `/login` with a real account. The demo accounts are `owner`, `whmgr`, `whstaff`, `shopmgr` and
-`shopstaff`; all use the password `changeme`. The "Preview as another role" menu is a development shortcut —
-set `DEV_LOGIN=0` in `.env` to switch it off on a real deployment.
+`shopstaff`; all use the password `changeme`. The "Preview as another role" menu is a development shortcut. It is **off** in the shipped
+`.env` (`DEV_LOGIN=0`); set `DEV_LOGIN=1` only on a local demo machine, never on a deployed site.
 
 The owner can add users and shops/warehouses under **Users** and **Locations**. Every RF, REF, PO, TS, AR, RM
 and DR has a **Print / Sign** button: it opens a clean printable page, lets the right role type an e-signature,
@@ -61,6 +74,7 @@ and stores the signer and timestamp.
 | Tables (44) | `database/schema.sql` (run on an **empty** database) |
 | Items (416, names from the client Excel) | `database/seed_items.sql` |
 | Demo locations (WH, SHOP) and 5 demo users | `database/seed_users.sql` |
+| **Full test seed — every active item at both locations** (stock, ROP, max, lead time, rack, opening ledger, suppliers, agreed prices) | `database/seed_full_test.sql` — run after schema, items and users |
 | Stock, ROP, max, lead time, racks — **made-up demo numbers** | `database/seed_demo_stock.sql` — never in a real database |
 | Alert rows for that demo stock | `python scripts/seed_alerts.py` (alerts normally appear only when stock moves) |
 | **Complete stock for every item** (ROP, max, lead time, rack, warehouse and shop stock, opening ledger, low-stock examples) | `python scripts/seed_complete_demo.py --yes` — resets working data, keeps users/items/suppliers; **demo database only** |
@@ -96,6 +110,28 @@ psql -U postgres -d inventory_sample -v ON_ERROR_STOP=1 -f database/seed_minimal
 Point `DATABASE_URL` in `.env` at `inventory_sample` to use it. It has 16 items (10 tires, 3 tubes,
 3 flaps), warehouse and shop stock, ROP/max/lead/rack, 5 demo users, 3 suppliers and agreed prices.
 It is safe to run again.
+
+### Full test database (all 416 items, complete inventory data)
+
+For testing against the real item list with every column filled, build a separate database and load
+the full seed:
+
+```powershell
+createdb -U postgres inventory_test
+psql -U postgres -d inventory_test -v ON_ERROR_STOP=1 -f database/schema.sql
+psql -U postgres -d inventory_test -v ON_ERROR_STOP=1 -f database/seed_items.sql
+psql -U postgres -d inventory_test -v ON_ERROR_STOP=1 -f database/seed_users.sql
+psql -U postgres -d inventory_test -v ON_ERROR_STOP=1 -f database/seed_full_test.sql
+# point DATABASE_URL in .env at inventory_test, then:
+python scripts/seed_alerts.py
+```
+
+It seeds **every active item at both locations**: warehouse and shop stock, ROP, max level, lead
+time and rack, opening stock-ledger rows, 3 suppliers, and agreed prices for all items from the two
+regular suppliers. Some items are deliberately at or below their ROP (about 1 in 23 warehouse items;
+1 in 17 shop items at zero) so the low-stock alerts, RF queue, restock alerts and reorder report have
+data. Point `DATABASE_URL` in `.env` at `inventory_test` to use it (do that before running
+`seed_alerts.py`, which reads the same setting). The seed is safe to run again.
 
 ## Folders
 
@@ -157,4 +193,4 @@ Items are classified only by their specs. There is no vehicle type.
 
 ## Tests
 
-`python -m unittest discover tests -v` (384 tests, run on SQLite, no PostgreSQL needed).
+`python -m unittest discover tests -v` (509 tests, run on SQLite, no PostgreSQL needed).

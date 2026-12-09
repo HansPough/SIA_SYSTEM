@@ -6,7 +6,7 @@
   <caption class="sr-only">Suppliers asked to quote on {{ round.rfq_no }}</caption>
   <thead><tr>
     <th scope="col">Supplier</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Replied</th>
-    <th scope="col" class="num">Items</th><th scope="col" class="num">Quote</th><th scope="col" class="rr-actions-h">Actions</th>
+    <th scope="col" class="num">Items</th><th scope="col" class="num">Quote</th>{% if copies or can_quote %}<th scope="col" class="rr-actions-h">Actions</th>{% endif %}
   </tr></thead>
   <tbody>
   {% for s in round.suppliers %}
@@ -20,14 +20,14 @@
     <td class="rr-date" data-label="Sent">{{ s.sent_at|day }}</td>
     <td class="rr-date" data-label="Replied">{{ s.replied_at|day }}</td>
     <td class="num rr-items" data-label="Items">{% if s.quoted is not none %}<span class="{{ '' if s.covers_all else 'is-partial' }}">{{ s.n_live_lines }} of {{ s.n_items }}</span>{% else %}&ndash;{% endif %}</td>
-    <td class="num rr-quote" data-label="Quote">{% if s.quoted is not none %}<strong>{{ s.quoted|peso }}</strong>{% if s.is_lowest and round.n_replied > 1 %}<span class="rr-tag">Lowest</span>{% endif %}{% else %}<span class="rr-none">&ndash;</span>{% endif %}</td>
-    <td class="rr-actions">
+    <td class="num rr-quote" data-label="Quote">{% if s.quoted is not none %}<strong>{{ s.quoted|peso }}</strong>{% else %}<span class="rr-none">&ndash;</span>{% endif %}</td>
+    {% if copies or can_quote %}<td class="rr-actions">
       {% if copies %}
       <a class="btn small" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=round.rfq_id, supplier=s.supplier_id) }}">View</a>
       <a class="btn small" href="{{ url_for('documents.pdf', doc_type='RFQ', doc_id=round.rfq_id, supplier=s.supplier_id) }}" download>PDF</a>
       {% endif %}
       {% if can_quote %}<a class="btn small {{ 'secondary' if s.replied_at else 'primary' }}" href="{{ url_for('purchasing.quotation_new', ref_id=ref_id, supplier_id=s.supplier_id) }}">{{ 'Edit reply' if s.replied_at else 'Record reply' }}</a>{% endif %}
-    </td>
+    </td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>
@@ -44,10 +44,11 @@
     <span class="rr-no">{{ rd.rfq_no }}</span>
     <span class="rr-count"><strong>{{ rd.n_replied }}</strong> of {{ rd.n_total }} replied</span>
     {% if rd.lowest is not none %}<span class="rr-low">Lowest <strong>{{ rd.lowest|peso }}</strong><span class="rr-by">{{ rd.lowest_supplier }}</span></span>{% endif %}
-    {% if rd.reply_deadline %}<span class="rr-deadline">Reply by {{ rd.reply_deadline|day }}</span>{% endif %}
+    {% if rd.closed %}<span class="rr-deadline">Replies closed</span>
+    {% elif rd.reply_deadline %}<span class="rr-deadline">Reply by {{ rd.reply_deadline|day }}</span>{% endif %}
     <span class="rr-open"><a class="btn small" href="{{ url_for('purchasing.rfq_detail', ref_id=ref_id, rfq_id=rd.rfq_id) }}">Open RFQ</a></span>
   </summary>
-  <div class="table-wrap">{{ replies_table(rd, ref_id, can_quote and latest) }}</div>
+  <div class="table-wrap">{{ replies_table(rd, ref_id, can_quote and latest and not rd.closed) }}</div>
 </details>
 {% else %}
 <p class="muted">No RFQ yet. Create one, or use a regular supplier's agreed price.</p>

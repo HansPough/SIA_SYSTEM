@@ -32,8 +32,9 @@ Rules enforced in `admin_ops.py`:
   still has open paperwork: an open RF, an active or `in_transit` TS, an open PO, a pending
   stock adjustment or a void request waiting. The error names the documents; past five it
   lists the first five and says "…and N more".
-- An item cannot be deactivated while it has stock, or while it is on an open RF/REF/PO,
-  an active TS, a held reservation or a pending stock adjustment. The error names them,
+- An item cannot be deactivated while it has stock, or while it is on an open RF, an open
+  REF (including `pending_owner`), an open PO, an active TS, a held reservation or a pending
+  stock adjustment. The error names them,
   capped the same way.
 - The last active shop manager of a shop cannot be deactivated, moved to another location,
   or given another role while a delivery is `in_transit` to that shop or an AR there is
@@ -60,31 +61,51 @@ Rules enforced in `admin_ops.py`:
 
 Every detail screen now has a **Print / Sign** button. The page:
 
-- has a clean A4 print layout with the 3T Tier Supply logo, document number,
-  parties, items, totals, notes and signature boxes;
+- prints the logo, document number, parties, item columns, totals and the
+  signature lines (the PDF is built from the same data, so they always agree);
+- shows each item on one row — Code, Item, Qty and, where the document carries
+  prices, Unit price and Amount; transfers also show Requested, Dispatched,
+  Received and the difference. There is **no per-line Remarks column**: a line's
+  reason (why it was sent short, why it was rejected) prints as a small second
+  line under the item name;
 - uses the signer's **saved drawn signature** when one is on file, otherwise
   lets the role type a full name;
 - stores `doc_type`, `doc_id`, `slot`, `signer_user_id`, `signer_name`,
   `signature_data`, `remarks` and `signed_at` in `document_signatures`;
 - prints the drawn signature (or the typed name) and timestamp under the line.
 
+### RFQ tax terms
+
+The RFQ asks suppliers for **VAT-exclusive prices** and states how the buyer
+will treat them. Two fields on **New RFQ** (migration `024_rfq_tax.sql`):
+
+| Field | Values |
+|---|---|
+| VAT | `VAT 12%`, `VAT zero-rated (0%)` (PEZA / ecozone), `VAT-exempt`, `Export (0%)` |
+| EWT withheld by buyer | `None`, `1%`, `2%` |
+
+The RFQ document shows these in one compact row; once a supplier's quote exists
+it also prints Subtotal, VAT and Total, with the EWT amount withheld underneath.
+The defaults are `VAT 12%` and no EWT.
+
 ## Ordering from several suppliers
 
 A REF can be ordered from more than one supplier. On **Choose suppliers**, each open item goes to exactly one
 supplier (a quotation or a regular supplier's agreed price) or is **kept open**; a supplier who quoted an item is
-listed once, with that quotation. The screen preselects the cheapest offer per item, prefills each row's
-**Qty to order** and shows its **subtotal**, plus a **split preview** with every supplier's items and estimated PO
-total before you submit. One approval is created **per supplier**;
-the owner sees every supplier of that submission on one approval screen and decides each one, and each approved
-supplier gets its own PO, which the warehouse manager sends. Choosing the same supplier again in a later RFQ round
-merges into that supplier's single approval and PO. The REF is "approved" only when nothing is still open and
+listed once, with that quotation. The screen preselects the cheapest offer per item that can supply the full remaining need when one exists;
+a cheaper offer with insufficient stock does not displace it. The system calculates order quantity from the
+REF's remaining need and the supplier's available quantity. It shows each row's **subtotal**, plus a
+**split preview** with every supplier's items and estimated PO total. Choosing a supplier saves the approved
+choice and immediately creates a draft PO for each supplier; there is no second approval. The owner sends each PO.
+Legacy pending choices still appear in Approvals for a separate owner decision. Choosing the
+same supplier again in a later RFQ round merges into that supplier's single approval and PO.
+The REF is "approved" only when nothing is still open and
 closes when all that was wanted has been received.
 
 If a supplier does not have an item: **Keep open**, then **Ask more suppliers (new RFQ)** on the REF (a new round
 covering only the open items, with any suppliers), or order it at a regular supplier's agreed price — agreed prices
 work even when no RFQ was ever sent. Suppliers and their agreed prices are managed by the owner and the warehouse
-manager (**Suppliers**). **Drop** is only on the REF page and only for an item you will not order at all: it
-needs a real reason, and the item is flagged again in the restock alerts if it is still below its ROP.
+manager (**Suppliers**). A line that still has no supplier keeps the REF open; it is not written off.
 
 ## How signing works (migration `010_signature_integrity.sql`)
 
@@ -92,18 +113,19 @@ The button that sends or approves a form also signs it, in the same save. If sig
 The signer's **name and role always come from the logged-in account**: nothing is typed. A **signed line can never be
 replaced** (enforced in the app and by a database trigger). Each signature stores a SHA-256 fingerprint of the
 document content; if the document is changed afterwards, the page and PDF show a "changed after signing" warning.
-**Staff never sign**: they appear as "Prepared by / Received by" text and a manager signs.
+Warehouse staff never sign: they appear as "Prepared by" text and a manager signs. Shop staff sign the receipt when they accept a delivery.
 
 | Document | Line | Who | Signed by |
 |---|---|---|---|
 | RF | Requested by | shop manager | **Sign & send RF** |
 | RF | Noted by | warehouse manager | **Reserve stock** in the RF queue (once) |
 | REF | Prepared by | warehouse manager | **Sign & submit REF** |
-| REF, PO | Approved by | owner | **Approve** in Approvals (signs both) |
-| PO | Sent by | warehouse manager (the owner approves, so does not send) | **Sign & mark as sent** |
+| REF | Approved by | owner | **Approve & sign** on REF detail |
+| PO | Approved by | owner | Choose the supplier and select **Create PO** |
+| PO | Sent by | owner | **Sign & send PO** |
 | TS | Released by | warehouse manager | **Sign & release** |
 | TS | Driver | driver (no login) | **Driver signs** on the warehouse screen after loading (see below) |
-| TS, AR | Received by | shop manager | **Sign & confirm receipt** |
+| TS, AR | Received by | shop manager, shop staff | **Sign & confirm receipt** |
 | RM | Checked by | warehouse manager | signed on saving if the manager recorded it; otherwise **Documents to sign** |
 | DR | Prepared by, Noted by | warehouse manager, then owner | **Documents to sign** |
 
@@ -119,7 +141,7 @@ PDFs: `/documents/<TYPE>/<id>.pdf` (reportlab, built from the same data as the p
 
 ## My signature
 
-Owner, shop manager and warehouse manager open **My signature** to draw it once (mouse, pen, finger) or upload a photo
+Owner, shop manager, shop staff and warehouse manager open **My signature** to draw it once (mouse, pen, finger) or upload a photo
 of a signature on white paper. The image is checked and cleaned on the server (must be a real PNG/JPG with ink, white
 background removed, cropped, max 600x200). A manager with no drawn signature still signs; the PDF then shows the account
 name, role and time. The image is copied into the signature record when signing, so changing it later never alters

@@ -445,9 +445,9 @@ class ShopReceivingTests(Base):
 
     def test_approving_an_adjustment_linked_to_the_ar_resolves_the_variance(self):
         self.chain()
-        self.receive(qty_a=4, reason="one tire missing")
+        self.receive(qty_a=4, qty_b=2, reason="one tire missing")
         ar = self.be.one("SELECT * FROM acknowledgment_receipts")
-        self.login("whstaff")
+        self.login("shopstaff")
         r = self.c.post("/inventory/adjustments/new", data={
             "reason": "Delivery variance", "ar_no": ar["ar_no"], "remarks": "written off at the shop",
             "item_id[]": ["1"], "qty_actual[]": ["15"], "item_remarks[]": ["short at shop"]})
@@ -455,29 +455,45 @@ class ShopReceivingTests(Base):
         adj_id = int(r.headers["Location"].rstrip("/").split("/")[-1])
         page = self.c.get("/inventory/adjustments/%d" % adj_id).get_data(as_text=True)
         self.assertIn(ar["ar_no"], page)
-        self.assertIn("/documents/AR/%d" % ar["id"], page)                      # the link is shown
+        self.assertEqual(self.be.one("SELECT source_ar_id FROM stock_adjustments WHERE id = :i",
+                                     i=adj_id)["source_ar_id"], ar["id"])
         self.assertIsNone(self.be.one("SELECT variance_resolved_at FROM acknowledgment_receipt_items "
                                       "WHERE item_id = 1")["variance_resolved_at"])
-        self.login("whmgr")
+        self.login("owner")
         self.c.post("/inventory/adjustments/%d/review" % adj_id,
-                    data={"decision": "approve", "review_remarks": "approved write-off"})
+                    data={"decision": "approve"})
         self.assertIsNotNone(self.be.one("SELECT variance_resolved_at FROM acknowledgment_receipt_items "
                                          "WHERE item_id = 1")["variance_resolved_at"])
+        self.assertIsNone(self.be.one("SELECT variance_resolved_at FROM acknowledgment_receipt_items "
+                                      "WHERE item_id = 2")["variance_resolved_at"])
         audit = self.be.one("SELECT * FROM audit_log WHERE table_name = 'acknowledgment_receipt_items' "
                             "AND action = 'resolve'")
         self.assertIn("adjustment", audit["new_values"])
 
     def test_a_manager_linked_adjustment_resolves_the_variance_on_save(self):
         self.chain()
-        self.receive(qty_a=4, reason="one tire missing")
+        self.receive(qty_a=4, qty_b=2, reason="one tire missing")
         ar = self.be.one("SELECT * FROM acknowledgment_receipts")
-        self.login("whmgr")
+        self.login("shopmgr")
         r = self.c.post("/inventory/adjustments/new", data={
             "reason": "Delivery variance", "ar_no": ar["ar_no"],
             "item_id[]": ["1"], "qty_actual[]": ["15"]})
         self.assertEqual(r.status_code, 302, self.flashes(r))
         self.assertIsNotNone(self.be.one("SELECT variance_resolved_at FROM acknowledgment_receipt_items "
                                          "WHERE item_id = 1")["variance_resolved_at"])
+        self.assertIsNone(self.be.one("SELECT variance_resolved_at FROM acknowledgment_receipt_items "
+                                      "WHERE item_id = 2")["variance_resolved_at"])
+
+    def test_adjustment_cannot_resolve_an_ar_outside_the_requesters_location(self):
+        self.chain()
+        self.receive(qty_a=4, reason="one tire missing")
+        ar = self.be.one("SELECT ar_no FROM acknowledgment_receipts")
+        self.login("whmgr")
+        r = self.c.post("/inventory/adjustments/new", data={
+            "reason": "Delivery variance", "ar_no": ar["ar_no"],
+            "item_id[]": ["1"], "qty_actual[]": ["15"]})
+        self.assertIn("is not for this location", self.flashes(r)[0])
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM stock_adjustments")["n"], 0)
 
     def test_cannot_receive_a_ts_that_is_not_in_transit(self):
         self.prepare()
@@ -487,10 +503,38 @@ class ShopReceivingTests(Base):
 
     def test_owner_and_warehouse_cannot_sign_the_ar(self):
         self.chain()
-        for who in ("owner", "whmgr", "shopstaff"):
+        for who in ("owner", "whmgr"):
             self.login(who)
             self.assertEqual(self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(),
                                          data=self.receive_data()).status_code, 403)
+
+    def test_shop_staff_receive_and_sign_the_ar(self):
+        self.chain()
+        self.login("shopstaff")
+        page = self.c.get("/delivery/deliveries").get_data(as_text=True)
+        self.assertIn("RF-2026-9001", page)
+        self.assertIn("Receive", page)
+        r = self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(), data=self.receive_data())
+        self.assertEqual(r.status_code, 302, self.flashes(r))
+        ar = self.be.one("SELECT * FROM acknowledgment_receipts")
+        self.assertEqual(inv.get_balance(A, SHOP)["on_hand"], 5)
+        sig = self.be.one("SELECT signer_name, signer_role FROM document_signatures "
+                          "WHERE doc_type = 'AR' AND slot = 'received_by'")
+        self.assertEqual((sig["signer_name"], sig["signer_role"]), ("shopstaff", "shop_staff"))
+
+    def test_shop_staff_of_another_shop_cannot_receive(self):
+        self.chain()
+        self.be.execute("INSERT INTO locations (code, name, loc_type) VALUES ('SHOP2', 'Shop 2', 'shop')")
+        self.be.execute("INSERT INTO users (username, full_name, role_id, location_id) "
+                        "VALUES ('shopstaff2', 'shopstaff2', (SELECT id FROM roles WHERE code = 'shop_staff'), "
+                        "(SELECT id FROM locations WHERE code = 'SHOP2'))")
+        self.be.commit()
+        other = self.be.one("SELECT id FROM users WHERE username = 'shopstaff2'")["id"]
+        self.c.get("/dev/user/%d" % other)
+        r = self.c.get("/delivery/deliveries/%d/receive" % self.ts_id(), follow_redirects=True)
+        self.assertIn("not in transit to your shop", " ".join(self.flashes(r)))
+        self.c.post("/delivery/deliveries/%d/receive" % self.ts_id(), data=self.receive_data())
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM acknowledgment_receipts")["n"], 0)
 
 
 class SupplierReceivingTests(Base):

@@ -10,6 +10,15 @@
   {{ m.field('REF no.', 'ref_no', 'text', value=data.ref.ref_no, readonly=True) }}
   {{ m.field('Warehouse', 'warehouse', 'text', value=data.warehouse, readonly=True) }}
   {{ m.field('Reply deadline', 'reply_deadline', 'date', value=f.get('reply_deadline', '')) }}
+  <div class="field span-1"><label for="price_basis">Prices</label>
+    <select id="price_basis" name="price_basis">
+      <option value="exclusive" {{ 'selected' if f.get('price_basis', 'exclusive') == 'exclusive' }}>VAT-exclusive</option>
+      <option value="inclusive" {{ 'selected' if f.get('price_basis') == 'inclusive' }}>VAT-inclusive</option>
+    </select>
+  </div>
+</div>
+<div class="grid">
+  {{ m.field('Terms', 'terms', 'textarea', value=f.get('terms', ''), col=2) }}
 </div>
 
 <fieldset class="pick-set" data-pick-set>
@@ -35,9 +44,6 @@
   </div>
 </fieldset>
 
-<div class="grid">
-</div>
-
 <h2>{{ 'Items still without a supplier' if data.round > 1 else 'Items' }}</h2>
 <div class="table-wrap"><table class="data">
 <thead><tr><th>Item</th><th class="num">{{ 'Qty still needed' if data.round > 1 else 'Qty requested' }}</th></tr></thead>
@@ -48,6 +54,7 @@
 </tbody>
 </table></div>
 
+{{ m.signing_box() }}
 <div class="actions">
   <span class="spacer"></span>
   <button type="submit" name="action" value="send_rfq_by_email" class="btn primary">Sign &amp; create RFQ</button>

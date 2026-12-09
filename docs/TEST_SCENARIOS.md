@@ -52,10 +52,10 @@ python scripts/seed_scenarios.py --reset --yes
 
 | What it is | Document | Log in as | Try this |
 |---|---|---|---|
-| Alert COMPLETED (its RF was delivered) | ALT-0001 | `shopmgr` | Requisition > Low-stock alerts > filter Completed; RF RF-2026-0001, TS TS-2026-0001 |
-| Restock alert COMPLETED (REF made from it) | ALT-0002 | `whmgr` | Purchasing > Restock alerts > filter Completed. The REF REF-2026-0001 is waiting for an RFQ |
+| Alert COMPLETED (its RF was delivered) | ALT-0001 | `shopmgr` | Inventory > Low-stock alerts > filter Completed; RF RF-2026-0001, TS TS-2026-0001 |
+| Restock alert COMPLETED (REF made from it) | ALT-0002 | `whmgr` | Inventory > Restock alerts > filter Completed. The REF REF-2026-0001 is waiting for an RFQ |
 | ACTIVE low-stock alert (2 items) | ALT-0003 | `shopmgr` | Create RF from the alert, or Snooze it and watch the sidebar badge go away |
-| Restock alert SNOOZED for a week | ALT-0004 | `whmgr` | Purchasing > Restock alerts > filter Snoozed > 'Wake now' |
+| Restock alert SNOOZED for a week | ALT-0004 | `whmgr` | Inventory > Restock alerts > filter Snoozed > 'Wake now' |
 
 ## RF
 
@@ -104,7 +104,6 @@ python scripts/seed_scenarios.py --reset --yes
 | RFQ sent, no replies yet | REF-2026-0004 | `whmgr` | Record quotation (as suppliers reply) |
 | Quotes in: mixed suppliers, 1 item unquoted | REF-2026-0005 | `whmgr` | Choose suppliers: split items across suppliers; item 4 has NO supplier: keep open |
 | Partly ordered (1 item still open) | REF-2026-0008 | `whmgr` | 'Ask more suppliers (new RFQ)' for the open item |
-| An item was GIVEN UP (can be restored) | REF-2026-0009 | `whmgr` | Press 'Restore' on the dropped item |
 | Quotation EXPIRED | REF-2026-0010 | `whmgr` | Choose suppliers: the expired offer is disabled; record a fresh one |
 | REF cancelled | REF-2026-0011 | `whmgr` | Replenishment forms > filter Cancelled |
 

@@ -81,11 +81,12 @@ CREATE TABLE replenishment_items (id INTEGER PRIMARY KEY AUTOINCREMENT, ref_id I
   qty_received INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'below_rop', rf_id INTEGER,
   qty_dropped INTEGER NOT NULL DEFAULT 0, dropped_reason TEXT, UNIQUE (ref_id, item_id));
 CREATE TABLE rfqs (id INTEGER PRIMARY KEY AUTOINCREMENT, rfq_no TEXT UNIQUE, ref_id INTEGER, reply_deadline TEXT, terms TEXT,
+  vat_mode TEXT DEFAULT 'standard', price_basis TEXT DEFAULT 'exclusive',
   status TEXT DEFAULT 'draft', created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, sent_at TEXT);
 CREATE TABLE rfq_suppliers (rfq_id INTEGER, supplier_id INTEGER, sent_at TEXT, replied_at TEXT, declined_at TEXT, PRIMARY KEY (rfq_id, supplier_id));
 CREATE TABLE rfq_items (rfq_id INTEGER, replenishment_item_id INTEGER, item_id INTEGER, qty_requested INTEGER, PRIMARY KEY (rfq_id, replenishment_item_id));
 CREATE TABLE quotations (id INTEGER PRIMARY KEY AUTOINCREMENT, rfq_id INTEGER, supplier_id INTEGER, quotation_ref TEXT,
-  quotation_date TEXT, valid_until TEXT, total_amount REAL, notes TEXT, recorded_by INTEGER,
+  quotation_date TEXT, valid_until TEXT, vat_mode TEXT DEFAULT 'standard', total_amount REAL, notes TEXT, recorded_by INTEGER,
   recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (rfq_id, supplier_id));
 CREATE TABLE quotation_items (id INTEGER PRIMARY KEY AUTOINCREMENT, quotation_id INTEGER, replenishment_item_id INTEGER,
   item_id INTEGER, qty_offered INTEGER, unit_price REAL, lead_time_days INTEGER, superseded_at TEXT,
@@ -94,7 +95,8 @@ CREATE TABLE purchase_approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, ref_id IN
   quotation_id INTEGER, decision TEXT DEFAULT 'pending', submitted_by INTEGER, submitted_at TEXT DEFAULT CURRENT_TIMESTAMP,
   decided_by INTEGER, decided_at TEXT, remarks TEXT, batch_id INTEGER);
 CREATE TABLE purchase_approval_items (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_id INTEGER,
-  replenishment_item_id INTEGER, item_id INTEGER, qty INTEGER, unit_price NUMERIC, UNIQUE (approval_id, replenishment_item_id));
+  replenishment_item_id INTEGER, item_id INTEGER, qty INTEGER, unit_price NUMERIC, quotation_id INTEGER,
+  lead_time_days INTEGER, UNIQUE (approval_id, replenishment_item_id));
 CREATE TABLE purchase_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, po_no TEXT UNIQUE, ref_id INTEGER, supplier_id INTEGER,
   approval_id INTEGER UNIQUE, po_date TEXT, expected_date TEXT, terms TEXT, status TEXT DEFAULT 'draft',
   total_amount REAL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, sent_at TEXT);

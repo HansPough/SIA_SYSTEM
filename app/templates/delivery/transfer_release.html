@@ -6,21 +6,11 @@
 <p class="note no-print">Items leave warehouse stock and become <strong>in transit</strong>.</p>
 {% set hide_doc_status = true %}{% include 'print/_document_body.html' %}
 <form method="post" class="card no-print">
-{% if driver_sig %}
-<div class="signing-box">
-  <div class="signing-who">{% if driver_sig.signature_data %}<img class="signature-img" src="{{ driver_sig.signature_data }}" alt="Driver signature">{% endif %}
-    <div><span class="signing-label">Driver signed</span><strong>{{ driver_sig.signer_name }}</strong>
-      <small>{{ (driver_sig.signed_at|string)[:16] }} &middot; captured by {{ driver_sig.captured_by_name }}</small></div></div>
-</div>
-{% else %}
-<div class="signing-box">
-  <p><strong>No driver signature yet.</strong>
-    <a href="{{ url_for('delivery.transfer_driver_sign', ts_id=ts.id) }}">Capture it first</a>.</p>
-  <p class="muted">If that is impossible, write the reason and release anyway. It is kept on the document.</p>
-  {{ m.field('Reason', 'paper_reason', 'text', value=paper_reason) }}
-</div>
+{% if not driver_sig %}
+<p class="note">The driver has not signed yet. <a href="{{ url_for('delivery.transfer_driver_sign', ts_id=ts.id) }}">Capture the driver's signature</a>, or write why and release anyway.</p>
+{{ m.field('Reason', 'paper_reason', 'text', value=paper_reason) }}
 {% endif %}
-{{ m.signing_box('Signs this transfer as released by you and releases the stock.') }}
+{{ m.signing_box() }}
 <div class="actions">
   <button type="submit" name="action" value="release_items_in_transit_" class="btn primary">Sign &amp; release</button>
   <a class="btn ghost" href="{{ url_for('delivery.transfer_detail', ts_id=ts.id) }}">Back</a>

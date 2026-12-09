@@ -3,7 +3,7 @@ import re
 
 from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, url_for
 
-from ..roles import roles_required
+from ..roles import ALL_ROLES, roles_required
 from .. import document_ops as docs
 from .. import inventory_service as inv
 from .. import pdf_service
@@ -11,8 +11,6 @@ from ..inventory_service import InventoryError
 from ..session_user import current_user
 
 bp = Blueprint("documents", __name__, url_prefix="/documents")
-
-ALL_ROLES = ("owner", "shop_manager", "shop_staff", "warehouse_manager", "warehouse_staff")
 
 
 def _supplier_arg(doc_type):

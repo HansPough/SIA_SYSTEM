@@ -29,7 +29,8 @@ def main():
         b = inv.backend()
         for loc in b.all("SELECT id, code, loc_type FROM locations WHERE is_active ORDER BY id"):
             item_ids = [r["item_id"] for r in b.all(
-                "SELECT item_id FROM item_location_settings WHERE location_id = :l", l=loc["id"])]
+                "SELECT item_id FROM item_location_settings WHERE location_id = :l "
+                "UNION SELECT item_id FROM stock_balances WHERE location_id = :l", l=loc["id"])]
             ops.refresh_alerts(loc["id"], item_ids)
             inv.commit()
             n = b.one("SELECT COUNT(*) AS n FROM notifications "

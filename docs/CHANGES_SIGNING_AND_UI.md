@@ -49,14 +49,13 @@ column types too. Then run `python scripts/check_setup.py` and restart.
 
 ## Ordering one REF from several suppliers (migration 012)
 - **Choose suppliers** screen (was "compare"): one row per item still to order, with every supplier's offer (quotation or regular
-  supplier's agreed price). The cheapest supplier that can cover the whole quantity is pre-selected. Per item choose a supplier,
-  **Keep open** (order later) or **Drop** (a reason is required). A supplier that can only part-supply leaves the balance open.
+  supplier's agreed price). The cheapest supplier that can cover the whole quantity is pre-selected. Per item choose a supplier
+  or **Keep open** (order later). A supplier that can only part-supply leaves the balance open.
 - One **approval per supplier**, submitted together (same `batch_id`) and decided by the owner on **one screen**; the owner can
   approve one supplier and reject another (rejecting needs remarks). One click signs the REF once and each new PO.
 - Each approval has its own lines (`purchase_approval_items`). Each approved supplier gets its own PO.
 - The REF is **approved** only when no quantity is still open; it **closes** only when everything wanted has been received and
-  nothing is open. Until then it shows "Partly ordered" and the warehouse manager can order the rest from another supplier,
-  or drop the remaining items from the REF page.
+  nothing is open. Until then it shows "Partly ordered" and the warehouse manager can order the rest from another supplier.
 - Cancelling or rejecting a PO frees its items again. A REF with active POs cannot be cancelled.
 - `schema.sql` now includes migrations 010-012, so a new install needs only `schema.sql` (existing databases run the migrations).
 - Old pending approvals are given their lines automatically when migration 012 runs.
@@ -65,9 +64,8 @@ column types too. Then run `python scripts/check_setup.py` and restart.
 - **More RFQ rounds.** A REF used to allow exactly one RFQ. Now, while some items are still without a supplier, the warehouse
   manager can press **Ask more suppliers (new RFQ)** on the REF. The new RFQ lists only the items still open and can go to
   suppliers that were already asked or to new ones. Quotations for it are recorded as usual and show up on **Choose suppliers**.
-- **Giving up is not dismissing.** It needs a real reason (at least 5 characters, not "drop"). If the item is still at or below
-  its reorder point, a fresh restock alert is raised, and a shop RF still waiting for it is named in a message. The button is
-  now "Give up" with a confirmation, and "Keep open / ask more suppliers" is the normal choice.
+- **Keeping an item open is not dismissing it.** The item stays on the REF and on its restock alert until it is ordered; a shop
+  RF still waiting for it stays visible. **Keep open / ask more suppliers** is the normal choice.
 - **Suppliers and agreed prices** can be added and edited by the owner as well as the warehouse manager.
 - `check_setup.py` now reports a missing `purchase_approval_items` table. The REF page shows a PO's total from its own lines.
 

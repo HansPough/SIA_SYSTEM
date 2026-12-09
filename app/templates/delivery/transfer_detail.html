@@ -67,9 +67,9 @@
     <button type="submit" class="btn danger">Cancel TS</button>
   </form>
   {% endif %}
-  {% if current_role == 'shop_manager' and ts.status == 'in_transit' %}
+  {% if current_role in ['shop_manager', 'shop_staff'] and ts.status == 'in_transit' %}
   <a class="btn primary" href="{{ url_for('delivery.delivery_receive', ts_id=ts.id) }}">Receive delivery</a>
   {% endif %}
-  <a class="btn ghost" href="{{ url_for('delivery.delivery_list') if current_role == 'shop_manager' else url_for('delivery.transfer_list') }}">Back</a>
+  <a class="btn ghost" href="{{ url_for('delivery.delivery_list') if current_role in ['shop_manager', 'shop_staff'] else url_for('delivery.transfer_list') }}">Back</a>
 </div>
 {% endblock %}

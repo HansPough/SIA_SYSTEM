@@ -3,14 +3,15 @@
 A REF line (item + quantity requested) can be:
   on a PO         ordered from a supplier (the PO is not cancelled)
   pending         part of an approval the owner has not decided yet
-  dropped         given up on, with a reason (qty_dropped)
+  dropped         legacy only: rows written by the old Drop action (qty_dropped)
   open            none of the above: still needs a supplier
 
 open = requested - dropped - on a PO - pending   (never below zero)
 
 The REF is only "approved" (everything is covered) or "closed" (everything
 covered AND received) when no open quantity is left. This is what lets one REF
-be ordered from several suppliers, one PO each.
+be ordered from several suppliers, one PO each. New REFs never write dropped:
+an item nobody can supply simply stays open.
 """
 from . import inventory_service as inv
 
@@ -20,7 +21,7 @@ def _b():
 
 
 def coverage(ref_id):
-    """One dict per REF line with requested, dropped, on_po, pending, open and the PO numbers."""
+    """One dict per REF line with requested, dropped (legacy), on_po, pending, open and the PO numbers."""
     lines = _b().all(
         "SELECT ri.id AS ref_item_id, ri.item_id, ri.qty_requested, ri.qty_received, ri.qty_dropped, "
         "ri.dropped_reason, i.item_code, i.item_name "
@@ -53,16 +54,16 @@ def open_lines(ref_id):
 
 
 def all_received(ref_id):
-    """True when every line has received what was wanted (requested minus what was dropped)."""
+    """True when every line has received what was wanted (requested minus legacy dropped)."""
     lines = coverage(ref_id)
     return bool(lines) and all(ln["qty_received"] >= ln["qty_requested"] - ln["qty_dropped"] for ln in lines)
 
 
 def refresh_status(ref_id):
-    """Set the REF status from what is covered. Call after submit, approve/reject, cancel PO, drop.
+    """Set the REF status from what is covered. Call after submit, approve/reject or cancel PO.
 
     for_approval  an approval is waiting for the owner
-    approved      every line is covered by a PO (or dropped)
+    approved      every line is covered by a PO (or legacy dropped)
     closed        covered and everything received
     submitted /   POs exist or not, but some quantity is still open and needs a supplier
     rfq_sent

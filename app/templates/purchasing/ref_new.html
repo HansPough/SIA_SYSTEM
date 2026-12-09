@@ -52,9 +52,8 @@
 </table></div>
 <button type="button" class="btn small" data-add-row="lines">+ Add item</button>
 
-{{ m.signing_box("Sign & submit sends this form for approval. Save draft does not.") }}
+{{ m.signing_box() }}
 <div class="actions">
-  <button type="submit" name="action" value="save_draft" class="btn secondary">Save draft</button>
   <button type="submit" name="action" value="submit_ref" class="btn primary">Sign &amp; submit</button>
   <a class="btn ghost" href="{{ url_for('purchasing.ref_list') }}">Back</a>
 </div>

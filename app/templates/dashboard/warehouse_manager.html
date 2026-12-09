@@ -12,7 +12,7 @@
   <a class="tile" href="{{ url_for('delivery.transfer_list') }}"><h3>Transfers</h3><p>{{ dash.transfers_to_move if dash else 0 }} to move</p></a>
   <a class="tile" href="{{ url_for('purchasing.alert_list', status='active') }}"><h3>Restock alerts</h3><p>{{ dash.active_restock_alerts if dash else 0 }} active</p></a>
   <a class="tile" href="{{ url_for('purchasing.ref_list') }}"><h3>Replenishments</h3><p>{{ dash.open_refs if dash else 0 }} open</p></a>
-  <a class="tile" href="{{ url_for('purchasing.po_list') }}"><h3>Purchase orders</h3><p>{{ dash.pos_waiting_delivery if dash else 0 }} awaiting delivery</p></a>
+  <a class="tile" href="{{ url_for('purchasing.po_list') }}"><h3>Purchase orders</h3><p>{% if dash and dash.pos_ready_to_send %}{{ dash.pos_ready_to_send }} to send{% else %}{{ dash.pos_waiting_delivery if dash else 0 }} awaiting delivery{% endif %}</p></a>
   <a class="tile" href="{{ url_for('delivery.discrepancy_list') }}"><h3>Discrepancies</h3>{% set dc = discrepancy_counts() %}<p>{{ dc.suppliers }} supplier &middot; {{ dc.shops }} shop</p></a>
   <a class="tile" href="{{ url_for('inventory.adjustment_list', status='pending') }}"><h3>Adjustments</h3><p>{{ stats.pending_adjustments if stats else 0 }} to approve</p></a>
 </div>

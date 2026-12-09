@@ -3,6 +3,8 @@
 Kept out of the blueprint so the routes stay thin, following the same pattern
 as inventory_ops / purchasing_ops / delivery_ops.
 """
+import datetime as dt
+import json
 import re
 
 from werkzeug.security import generate_password_hash
@@ -18,6 +20,9 @@ WAREHOUSE_ROLES = ("warehouse_manager", "warehouse_staff")
 
 def _b():
     return inv.backend()
+
+def _lock(sql):
+    return sql + " FOR UPDATE" if inv._backend_supports_locking else sql
 
 
 def _like(q):
@@ -56,7 +61,8 @@ def list_users(q="", page=1):
     frm = ("FROM users u JOIN roles r ON r.id = u.role_id "
            "LEFT JOIN locations l ON l.id = u.location_id" + where)
     cols = ("SELECT u.id, u.username, u.full_name, u.email, u.is_active, u.created_at, "
-            "r.name AS role_name, r.code AS role_code, l.code AS location_code ")
+            "r.name AS role_name, r.code AS role_code, l.code AS location_code, "
+            "(SELECT MAX(a.created_at) FROM audit_log a WHERE a.user_id = u.id AND a.action = 'login') AS last_login ")
     return _paged("SELECT COUNT(*) AS n " + frm,
                   cols + frm + " ORDER BY u.is_active DESC, u.full_name", page, **p)
 
@@ -156,6 +162,7 @@ def save_user(actor, user_id, data):
             leaving = (not is_active or role["code"] != "shop_manager"
                        or new_location_id != old["location_id"])
             if leaving:
+                _b().one(_lock("SELECT id FROM locations WHERE id = :l"), l=old["location_id"])
                 waiting = _shop_manager_waiting(old["location_id"], user_id)
                 if waiting:
                     action = "deactivate" if not is_active else "remove"
@@ -178,11 +185,12 @@ def save_user(actor, user_id, data):
                 u=username, f=full_name, e=email or None,
                 r=role["id"], l=location["id"] if location else None, a=is_active, i=user_id)
         inv.write_audit(actor["id"], "update", "users", user_id,
-                        old={"username": old["username"], "role": old["role_code"],
-                             "location": old["location_code"], "active": bool(old["is_active"])},
-                        new={"username": username, "role": role["code"],
-                             "location": location["code"] if location else None,
-                             "active": is_active, "password_changed": bool(password)})
+                        old={"username": old["username"], "full_name": old["full_name"], "email": old["email"],
+                             "role": old["role_code"], "location": old["location_code"],
+                             "active": bool(old["is_active"])},
+                        new={"username": username, "full_name": full_name, "email": email or None,
+                             "role": role["code"], "location": location["code"] if location else None,
+                             "active": is_active, **({"password_reset": True} if password else {})})
         return int(user_id), username, False
 
     dup = _b().one("SELECT id FROM users WHERE LOWER(username) = :u", u=username.lower())
@@ -194,8 +202,9 @@ def save_user(actor, user_id, data):
         u=username, f=full_name, e=email or None, p=generate_password_hash(password),
         r=role["id"], l=location["id"] if location else None, a=is_active)
     inv.write_audit(actor["id"], "create", "users", row["id"],
-                    new={"username": username, "role": role["code"],
-                         "location": location["code"] if location else None, "active": is_active})
+                    new={"username": username, "full_name": full_name, "email": email or None,
+                         "role": role["code"], "location": location["code"] if location else None,
+                         "active": is_active})
     return row["id"], username, True
 
 
@@ -316,3 +325,98 @@ def save_location(actor, location_id, data):
     inv.write_audit(actor["id"], "create", "locations", row["id"],
                     new={"code": code, "name": name, "type": loc_type, "active": is_active})
     return row["id"], code, True
+
+
+# ---------------------------------------------------------------------
+# Audit log: who did what, and when
+# ---------------------------------------------------------------------
+
+TABLE_LABELS = {
+    "users": "User", "locations": "Location", "items": "Item", "suppliers": "Supplier",
+    "replenishments": "REF", "rfqs": "RFQ", "quotations": "Quotation", "purchase_approvals": "Supplier choice",
+    "purchase_orders": "PO", "requisitions": "RF", "stock_transfers": "Transfer", "stock_adjustments": "Adjustment",
+    "supplier_receipts": "Supplier receipt", "delivery_receipts": "Delivery receipt", "document_signatures": "Signature",
+}
+
+
+def table_label(name):
+    return TABLE_LABELS.get(name) or (name or "").replace("_", " ").capitalize()
+
+
+def action_label(name):
+    return (name or "").replace("_", " ").capitalize()
+
+
+def _as_dict(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _short(value, n=80):
+    text = "–" if value is None else str(value)
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+def describe_changes(old, new):
+    """[(field, before, after)] for one audit row: only what changed, secrets never shown."""
+    old, new = _as_dict(old), _as_dict(new)
+    out = []
+    for key in list(new) + [k for k in old if k not in new]:
+        before, after = old.get(key), new.get(key)
+        if key in old and key in new and before == after:
+            continue
+        if "password" in key.lower() or "hash" in key.lower():
+            before = after = "hidden"
+        out.append((key.replace("_", " "), None if key not in old else _short(before), _short(after) if key in new else None))
+    return out
+
+
+def list_audit(user_id=None, action="", table_name="", q="", date_from="", date_to="", page=1):
+    where, p = " WHERE 1 = 1", {}
+    if user_id:
+        where += " AND a.user_id = :uid"
+        p["uid"] = user_id
+    if action:
+        where += " AND a.action = :act"
+        p["act"] = action
+    if table_name:
+        where += " AND a.table_name = :tbl"
+        p["tbl"] = table_name
+    if q.strip():
+        where += (" AND (LOWER(COALESCE(u.full_name, '')) LIKE :q OR LOWER(COALESCE(u.username, '')) LIKE :q "
+                  "OR LOWER(a.action) LIKE :q OR LOWER(a.table_name) LIKE :q OR LOWER(COALESCE(a.ip_address, '')) LIKE :q)")
+        p["q"] = _like(q)
+    if date_from:
+        where += " AND a.created_at >= :d1"
+        p["d1"] = date_from
+    if date_to:
+        try:
+            p["d2"] = (dt.date.fromisoformat(date_to) + dt.timedelta(days=1)).isoformat()
+            where += " AND a.created_at < :d2"
+        except ValueError:
+            pass
+    frm = " FROM audit_log a LEFT JOIN users u ON u.id = a.user_id" + where
+    cols = ("SELECT a.id, a.created_at, a.action, a.table_name, a.record_id, a.old_values, a.new_values, a.ip_address, "
+            "u.full_name, u.username ")
+    res = _paged("SELECT COUNT(*) AS n" + frm, cols + frm + " ORDER BY a.id DESC", page, **p)
+    for r in res["rows"]:
+        r["changes"] = describe_changes(r["old_values"], r["new_values"])
+        r["table_label"] = table_label(r["table_name"])
+        r["action_label"] = action_label(r["action"])
+    return res
+
+
+def audit_choices():
+    """What the filters can pick from."""
+    return {
+        "users": _b().all("SELECT id, full_name FROM users ORDER BY full_name"),
+        "actions": [r["action"] for r in _b().all("SELECT DISTINCT action FROM audit_log ORDER BY action")],
+        "tables": [r["table_name"] for r in _b().all("SELECT DISTINCT table_name FROM audit_log ORDER BY table_name")],
+    }

@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<div class="page-head"><h1>My account</h1></div>
+{% if me %}
+<div class="card">
+  <dl class="info">
+    <div><dt>Name</dt><dd>{{ me.full_name }}</dd></div>
+    <div><dt>Username</dt><dd>{{ me.username }}</dd></div>
+    <div><dt>Role</dt><dd>{{ role_labels.get(me.role_code, me.role_code) }}</dd></div>
+    <div><dt>Location</dt><dd>{{ me.location_code ~ ' — ' ~ me.location_name if me.location_code else '–' }}</dd></div>
+    <div><dt>Email</dt><dd>{{ me.email or '–' }}</dd></div>
+  </dl>
+  {% if can_sign %}<p><a href="{{ url_for('auth.signature') }}">My signature</a></p>{% endif %}
+</div>
+
+<form method="post" class="card">
+  <h2 style="margin-top:0">Change password</h2>
+  <div class="grid">
+    {{ m.field('Current password', 'current_password', 'password', required=True, autocomplete='current-password') }}
+    <div></div>
+    {{ m.field('New password', 'new_password', 'password', required=True, autocomplete='new-password', help='At least 8 characters.') }}
+    {{ m.field('Confirm new password', 'confirm_password', 'password', required=True, autocomplete='new-password') }}
+  </div>
+  <div class="actions">
+    <span class="spacer"></span>
+    <button type="submit" class="btn primary">Change password</button>
+    <a class="btn ghost" href="{{ url_for('dashboard.index') }}">Back</a>
+  </div>
+</form>
+{% else %}
+<div class="card"><p>You are previewing a role without an account. Sign in with a user account to change a password.</p></div>
+{% endif %}
+{% endblock %}

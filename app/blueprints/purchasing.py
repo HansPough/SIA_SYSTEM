@@ -261,7 +261,8 @@ def rfq_new(ref_id):
     if request.method == "POST":
         try:
             rfq_no, n, rfq_id = pur.create_rfq(user, ref_id, request.form.getlist("supplier_ids[]"),
-                                               request.form.get("reply_deadline"), request.form.get("terms"))
+                                               request.form.get("reply_deadline"), request.form.get("terms"),
+                                               request.form.get("price_basis"))
             docs.sign_on_action(user, "RFQ", rfq_id, "prepared_by")     # signed in the same save
             inv.commit()
         except InventoryError as e:
@@ -283,7 +284,24 @@ def rfq_detail(ref_id, rfq_id):
     if rfq is None or rfq["ref_id"] != ref_id:
         return render_template("404.html"), 404
     return render_template("purchasing/rfq_detail.html", rfq=rfq,
+                           flow=pur.rfq_flow(rfq, user["role"]),
                            supplier_id=request.args.get("supplier", type=int))
+
+
+@bp.route("/ref/<int:ref_id>/rfq/<int:rfq_id>/close", methods=["POST"])
+@roles_required("warehouse_manager")
+def rfq_close(ref_id, rfq_id):
+    """End the reply period so the owner can choose from the quotations received."""
+    user = current_user()
+    try:
+        rfq_no = pur.close_rfq(user, ref_id, rfq_id)
+        inv.commit()
+    except InventoryError as e:
+        inv.rollback()
+        flash(str(e), "error")
+    else:
+        flash("%s: replies are closed." % rfq_no, "success")
+    return redirect(url_for("purchasing.rfq_detail", ref_id=ref_id, rfq_id=rfq_id))
 
 
 @bp.route("/ref/<int:ref_id>/quotation/new", methods=["GET", "POST"])
@@ -300,11 +318,15 @@ def quotation_new(ref_id):
         return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     if request.method == "POST":
         try:
+            lines = _lines("ref_item_id[]", "qty_offered[]", "unit_price[]", "lead_time_days[]")
             qid, supplier_name = pur.save_quotation(
                 user, ref_id, request.form.get("supplier_id"), request.form.get("quotation_ref"),
                 request.form.get("quotation_date"), request.form.get("valid_until"),
                 request.form.get("notes"),
-                _lines("ref_item_id[]", "qty_offered[]", "unit_price[]", "lead_time_days[]"))
+                lines,
+                rfq_id=request.form.get("rfq_id"),
+                decline=request.form.get("action") == "decline",
+                vat_mode=request.form.get("vat_mode"))
             inv.commit()
         except InventoryError as e:
             inv.rollback()
@@ -333,7 +355,7 @@ def ref_compare(ref_id):
                 if k.startswith("choice_"):
                     rid = int(k[len("choice_"):])
                     choices[rid] = (request.form.get(k), request.form.get("qty_%d" % rid))
-            _ref_no, made = pur.choose_suppliers(user, ref_id, choices)
+            _ref_no, made = pur.choose_suppliers(user, ref_id, choices, request.form.get("expected_date"))
             docs.sign_on_action(user, "REF", ref_id, "approved_by", skip_if_signed=True)
             for _name, _po_no, po_id in made:
                 docs.sign_on_action(user, "PO", po_id, "approved_by")
@@ -347,42 +369,6 @@ def ref_compare(ref_id):
                              " Some items are still open." if left else ""), "success")
             return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
     return render_template("purchasing/ref_compare.html", data=data, f=request.form)
-
-
-@bp.route("/ref/<int:ref_id>/restore", methods=["POST"])
-@roles_required("warehouse_manager")
-def ref_restore(ref_id):
-    """Undo a give-up: the item needs a supplier again."""
-    user = current_user()
-    try:
-        ref_no, item = pur.restore_dropped(user, ref_id, request.form.get("ref_item_id"))
-        inv.commit()
-    except InventoryError as e:
-        inv.rollback()
-        flash(str(e), "error")
-    else:
-        flash("%s is back on %s and needs a supplier again." % (item, ref_no), "success")
-    return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
-
-
-@bp.route("/ref/<int:ref_id>/drop", methods=["POST"])
-@roles_required("warehouse_manager")
-def ref_drop(ref_id):
-    """Give up on an item nobody can supply, with a reason."""
-    user = current_user()
-    try:
-        ref_no, _n = pur.drop_open_lines(user, ref_id, [(request.form.get("ref_item_id"),
-                                                          request.form.get("reason"))])
-        notes = list(getattr(pur.drop_open_lines, "notes", []))
-        inv.commit()
-    except InventoryError as e:
-        inv.rollback()
-        flash(str(e), "error")
-    else:
-        flash("Item dropped from %s." % ref_no, "success")
-        for note in notes:
-            flash(note, "info")
-    return redirect(url_for("purchasing.ref_detail", ref_id=ref_id))
 
 
 # ---------------------------------------------------------------------
@@ -485,13 +471,13 @@ def po_detail(po_id):
             inv.rollback()
             flash(str(e), "error")
         else:
-            flash("%s signed and marked as sent." % po_no, "success")
+            flash("%s sent." % po_no, "success")
         return redirect(url_for("purchasing.po_detail", po_id=po_id))
     return render_template("purchasing/po_detail.html", po=po)
 
 
 @bp.route("/po/<int:po_id>/edit", methods=["GET", "POST"])
-@roles_required("warehouse_manager", "owner")
+@roles_required("owner")
 def po_edit(po_id):
     user = current_user()
     po = pur.get_po(po_id, user)
@@ -516,7 +502,7 @@ def po_edit(po_id):
 
 
 @bp.route("/po/<int:po_id>/cancel", methods=["GET", "POST"])
-@roles_required("warehouse_manager", "owner")
+@roles_required("owner")
 def po_cancel(po_id):
     user = current_user()
     po = pur.get_po(po_id, user)

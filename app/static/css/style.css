@@ -60,8 +60,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 }
 .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; margin-right: auto; }
 .brand-logo { width: 46px; height: 46px; object-fit: contain; }
-.brand-name { display: flex; flex-direction: column; line-height: 1.15; font-weight: 800; letter-spacing: .1em; font-size: 15px; }
-.brand-name small { color: var(--muted); font-size: 10px; letter-spacing: .16em; font-weight: 600; text-transform: uppercase; }
+.brand-name { font-weight: 800; letter-spacing: .1em; font-size: 15px; }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 
 /* bell + user menu (native <details>, no framework) */
@@ -245,7 +244,7 @@ table.data th { position: sticky; top: 0; text-align: left; background: #f6f7f9;
 table.data td { padding: 11px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; overflow-wrap: break-word; word-break: normal; }
 table.data tbody tr:last-child td { border-bottom: 0; }
 table.data tbody tr:hover { background: #fafbfc; }
-table.data tfoot td { border-top: 2px solid var(--line); border-bottom: 0; background: #fafbfc; }
+table.data tr.total-row td { border-top: 2px solid var(--line); border-bottom: 0; background: #fafbfc; }
 table.data td small { display: block; margin: 1px 0 0; color: var(--muted); }
 table.data a:not(.btn) { font-weight: 600; }
 /* a column of checkboxes: centered under its header, no text beside the box */
@@ -255,9 +254,6 @@ table.data td.check-cell input[type=checkbox] { width: 20px; height: 20px; margi
 table.data th.num, table.data td.num,
 td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 td.nowrap, td:has(> .badge), td:has(> .btn), td:has(> form) { white-space: nowrap; }
-/* A price box fills its cell, so the agreed-price badge sits below it instead of overflowing. */
-table.data td:has(> input + .badge) { white-space: normal; }
-table.data td > input + .badge { margin-top: 4px; }
 td.row-actions, th.row-actions, td:has(> .btn:only-child) { text-align: right; width: 1%; }
 td.row-actions { display: table-cell; }
 table.data td .btn + .btn, table.data td form + .btn, table.data td .btn + form { margin-left: 6px; }
@@ -302,6 +298,7 @@ table.count-table col.w-qty { width: 120px; }
 table.count-table col.w-act { width: 1%; }
 [hidden] { display: none !important; }
 .filters select { width: auto; min-width: 150px; }
+.filters input[type=date] { width: auto; }
 dl.info { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; margin: 0; }
 dl.info dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
@@ -336,9 +333,7 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 
 /* ---------- login ---------- */
 .login { max-width: 430px; margin: 56px auto; }
-.login-logo { display: block; width: 92px; height: 92px; margin: 0 auto 14px; }
-.login h1 { text-align: center; font-size: 20px; margin: 0 0 4px; letter-spacing: .1em; }
-.login .sub { text-align: center; color: var(--muted); margin: 0 0 22px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.login h1 { text-align: center; font-size: 20px; margin: 0 0 22px; letter-spacing: .1em; }
 .role-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- snooze ---------- */
@@ -346,18 +341,17 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .snooze-form select { width: auto; min-width: 110px; min-height: 30px; height: 30px; padding: 0 8px; font-size: 12.5px; }
 .snooze-note { color: #3b3fa8; font-weight: 600; font-size: 12px; }
 
-/* ---------- inline forms inside a list row ---------- */
-.inline-row.drop-form { flex-wrap: nowrap; white-space: normal; }
-.drop-form input[type=text] { width: 150px; min-width: 0; min-height: 30px; height: 30px; padding: 0 8px; font-size: 12.5px; }
-
 /* ---------- print ---------- */
 @media print {
-  @page { size: A4; margin: 14mm; }
+  /* The printed sheet should look like the PDF, not like a web page: with no page margin the
+     browser has no room to draw its date/URL header and page-number footer. The paper margin
+     is the padding on .content. */
+  @page { size: A4; margin: 0; }
   body { background: #fff; font-size: 11pt; color: #000; }
   .topbar, .sidebar, .nav-toggle, .skip-link, .actions, .flash, .pager, .no-print, .filters, .page-head, .page-sub,
   .toast-stack { display: none !important; }
   .shell { display: block; }
-  .content { max-width: none; padding: 0; }
+  .content { max-width: none; padding: 14mm 14mm 12mm; }
   .card { border: 0; box-shadow: none; padding: 0; margin: 0 0 12pt; }
   .table-wrap { border: 0; overflow: visible; }
   table.data th { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; position: static; }
@@ -399,7 +393,7 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .doc-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: -4px 0 14px; }
 .doc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 2px solid var(--ink); padding-bottom: 14px; }
 .doc-brand { display: flex; align-items: center; gap: 14px; }
-.doc-logo { width: 58px; height: 58px; object-fit: contain; }
+.doc-logo { width: 42px; height: 42px; object-fit: contain; }
 .doc-company { font-weight: 800; letter-spacing: .1em; font-size: 16px; }
 .doc-id { text-align: right; margin-left: auto; }
 .doc-title { margin: 0; font-size: 20px; }
@@ -408,13 +402,28 @@ dl.info dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: break-word; }
 .doc-tools .doc-status { margin: 0 auto 0 0; }
 .doc-parties { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin: 18px 0; }
 .doc-parties span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
-.doc-parties strong { font-size: 14px; }
+.doc-parties strong { display: block; font-size: 14px; }
 dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 24px;
   margin: 14px 0 6px; }
 .doc-items { margin-top: 4px; }
+/* The item table fills the document, with the description column taking the slack so the
+   numbers never drift away from their headings. */
+table.data.doc-items { width: 100%; table-layout: fixed; }
+table.data.doc-items th, table.data.doc-items td { padding-left: 10px; padding-right: 10px; overflow-wrap: anywhere; }
 .doc-items td.diff-short, .doc-items td.diff-short strong { color: var(--danger); font-weight: 700; }
 .doc-items td.diff-zero, .doc-items td.diff-zero strong { color: var(--muted); }
 .doc-notes p { margin: 4px 0; }
+/* A line's reason (short dispatch, rejection) sits under its name, not in its own column. */
+.doc-items .item-note { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+/* The RFQ tax terms: one compact row, then the amounts when a supplier's prices are known. */
+.doc-tax { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-top: 14px; flex-wrap: wrap; }
+.doc-tax-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12px; }
+.doc-tax-facts span { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.doc-tax-facts strong { font-size: 12.5px; }
+.doc-totals { border-collapse: collapse; min-width: 250px; margin-left: auto; }
+.doc-totals td { padding: 3px 0 3px 18px; font-size: 12.5px; }
+.doc-totals .num { text-align: right; white-space: nowrap; }
+.doc-totals .doc-total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5px; }
 .sign-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 22px; margin-top: 10px; }
 .sign-box { border-top: 1.5px solid var(--ink); padding-top: 7px; min-height: 84px; }
 .sign-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -424,13 +433,11 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .sign-space { height: 30px; }
 .sign-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .sign-form input { max-width: 170px; padding: 5px 7px; font-size: 12px; }
-.doc-foot { margin-top: 22px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 7px; }
 @media print {
   /* a printed page is narrow, but it is not a phone: keep the two-column document layout */
   .doc-parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
   .doc ~ .doc { break-before: page; }              /* a second document (a TS and its AR) starts on its own page */
   .doc { break-inside: avoid; }
-  body.print-one .doc:not(.print-target) { display: none !important; }
   .doc-tools { display: none !important; }
   .doc-toolbar { display: none !important; }
   .doc-head { border-bottom: 1px solid #000; }
@@ -438,19 +445,13 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
   .doc-no { color: #000; }
   .doc { padding: 0; }
   .sign-box { min-height: 70pt; }
-  .doc-foot { color: #333; }
 }
 
 /* ---------- signing ---------- */
-.signing-box { border: 1px solid var(--line); border-left: 4px solid var(--brand); background: #fafafa; border-radius: var(--radius); padding: 12px 14px; margin: 14px 0; max-width: 560px; }
-.signing-who { display: flex; align-items: center; gap: 14px; }
-.signing-who .signature-img { max-height: 44px; max-width: 160px; }
-.signing-blank { width: 46px; height: 46px; border-radius: 50%; background: var(--line-soft); }
-.signing-label { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.signing-who strong { display: block; font-size: 15px; }
-.signing-who small { color: var(--muted); }
-.signing-box p { margin: 8px 0 0; }
-.signing-hint { font-size: 12px; color: var(--warn); }
+.signing-line { margin: 12px 0; max-width: 560px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.signing-line .signature-img { margin: 0; max-height: 34px; }
+.signing-line .muted { color: var(--muted); }
+.sign-form .signing-line { flex: 1 1 100%; margin: 0; }
 .sign-warn { color: var(--danger); font-weight: 700; font-size: 12px; margin-top: 4px; }
 .doc-prepared { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
 .todo-list { list-style: none; margin: 0; padding: 0; }
@@ -475,21 +476,19 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; flex: 0 0 auto; }
   .sidebar { position: fixed; z-index: 70; left: 0; top: var(--topbar-h); width: min(86vw, 320px); box-shadow: 12px 0 32px rgba(16, 24, 40, .18); }
   .who-name { display: none; }
-  .brand-name small { display: none; }
   .content { padding: 20px 16px 40px; }
   .grid { grid-template-columns: 1fr; }
   .field.span-2 { grid-column: span 1; }
   .topbar { padding: 0 14px; gap: 10px; }
   .brand { min-width: 0; }
+  .brand-logo { width: 34px; height: 34px; }
   .brand-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .topbar-right { flex: 0 0 auto; gap: 6px; }
 }
 @media (max-width: 560px) {
   .topbar { padding: 0 10px; gap: 8px; height: 56px; }
   :root { --topbar-h: 56px; }
-  .brand-logo { width: 34px; height: 34px; }
   .brand-name { font-size: 11px; letter-spacing: .04em; }
-  .brand-name small { display: none; }
   .menu-btn { height: 36px; padding: 0 9px; }
   .bell-btn { width: 36px; }
   .content { padding: 16px 12px 36px; }
@@ -556,8 +555,18 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
    1. head: the item and its quantities   2. offers: one aligned row per supplier   3. foot: what is selected */
 .item-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 16px; overflow: hidden; }
 .item-card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.item-card-head h3 { margin: 0; font-size: 16px; }
+  padding: 14px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.item-pick > summary { list-style: none; }
+.item-pick > summary::-webkit-details-marker { display: none; }
+.item-pick > summary::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-right: 4px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg);
+  transition: transform .15s; }
+.item-pick[open] > summary::before { transform: rotate(45deg); }
+.item-card-head .item-name { font-weight: 700; font-size: 16px; }
+.item-card-head .item-summary { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap;
+  font-size: 13.5px; color: var(--muted); }
+.item-card-head .item-summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.item-body .item-stats { padding: 10px 18px 0; }
 .item-stats { display: flex; gap: 18px; margin: 0; flex-wrap: wrap; }
 .item-stats > div { display: flex; gap: 6px; align-items: baseline; }
 .item-stats dt { font-size: 12.5px; color: var(--muted); }
@@ -580,14 +589,7 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .offer .num, .offers-head .num { text-align: right; }
 .offer small { color: var(--muted); font-weight: 400; }
 .offer-who { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.offer-open { grid-template-columns: 22px 1fr; border-bottom: 0; }
 .offers-empty { margin: 8px 10px; }
-
-.item-card-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 11px 18px; border-top: 1px solid var(--line); font-size: 13.5px; }
-.foot-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.foot-calc { color: var(--muted); font-variant-numeric: tabular-nums; }
-.foot-total { margin-left: auto; color: var(--muted); }
-.foot-total strong { color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
 
 /* Flat labels: solid colours, no gradients. */
 .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -598,7 +600,7 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
 .chip-fast { background: #e0ecfb; color: #14427a; }
 
 /* Phone: each offer becomes a small card, with the column names shown in front of the numbers. */
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   .offers-head { display: none; }
   .offer { grid-template-columns: 22px repeat(3, minmax(0, 1fr)); row-gap: 8px; border: 1px solid var(--line); margin-top: 8px; border-radius: var(--radius-sm); }
   .offer .offer-who { grid-column: 2 / -1; }
@@ -607,9 +609,7 @@ dl.info.doc-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0
     letter-spacing: .04em; color: var(--muted); }
   /* children: 1 radio, 2 supplier, 3-5 price / above lowest / can supply, 6-8 lead / valid / amount */
   .offer > :nth-child(3), .offer > :nth-child(6) { grid-column: 2; }
-  .offer-open { grid-template-columns: 22px 1fr; }
   .item-stats > div { min-width: 70px; }
-  .foot-total { margin-left: 0; }
 }
 
 /* a quotation line the supplier did not offer (quantity 0) */
@@ -723,5 +723,16 @@ table.data .cmp-table tbody tr.is-chosen { background: #f4f4f2; }
   table.data .cmp-table .num { text-align: left; }
 }
 
-.not-offered { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
-.not-offered input { width: 16px; height: 16px; margin: 0; }
+
+/* Quotation reply: the RFQ's tax terms and a running summary of the offered prices. */
+.quote-summary { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 14px; font-size: 14px; }
+.quote-summary strong { font-variant-numeric: tabular-nums; }
+.quote-summary .quote-terms { color: var(--muted); }
+
+/* ---------- audit log ---------- */
+.audit-table td { vertical-align: top; }
+.audit-table td small { display: block; color: var(--muted); }
+.audit-changes { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.audit-changes li { padding: 1px 0; overflow-wrap: anywhere; }
+.audit-changes li > span { color: var(--muted); text-transform: capitalize; }
+.audit-changes li > span::after { content: ":"; }

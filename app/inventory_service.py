@@ -284,6 +284,22 @@ def is_below_rop(item_id, location_id):
     return any(r["item_id"] == item_id for r in items_below_rop(location_id))
 
 
+def items_out_of_stock_without_rop(location_id):
+    """Stocked items with nothing available that were never given a ROP either.
+
+    ROP 0 already means "restock as soon as nothing is available", so a missing
+    settings row is treated the same way instead of leaving the item invisible to
+    the alerts while the stock screen calls it "Out of stock".
+    """
+    return _backend.all(
+        "SELECT b.item_id, b.location_id, b.on_hand, b.reserved, "
+        "b.on_hand - b.reserved AS available "
+        "FROM stock_balances b JOIN items i ON i.id = b.item_id AND i.is_active "
+        "LEFT JOIN item_location_settings s ON s.item_id = b.item_id AND s.location_id = b.location_id "
+        "WHERE b.location_id = :l AND s.item_id IS NULL AND b.on_hand - b.reserved <= 0",
+        l=location_id)
+
+
 # ---------------------------------------------------------------------
 # Document numbers and the audit log
 # ---------------------------------------------------------------------
@@ -318,7 +334,13 @@ def capped_list(values, limit=5):
 
 
 def write_audit(user_id, action, table_name, record_id=None, old=None, new=None, ip=None):
-    """One audit_log row. old / new are dicts (or None)."""
+    """One audit_log row. old / new are dicts (or None). The IP comes from the request when there is one."""
+    if ip is None:
+        try:
+            from flask import has_request_context, request
+            ip = (request.remote_addr or None) if has_request_context() else None
+        except Exception:
+            ip = None
     _backend.execute(
         "INSERT INTO audit_log (user_id, action, table_name, record_id, old_values, new_values, ip_address) "
         "VALUES (:u, :a, :t, :r, :o, :n, :ip)",

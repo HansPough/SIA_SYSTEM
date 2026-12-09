@@ -5,10 +5,10 @@
 <div class="page-head"><h1>Choose suppliers</h1><span class="badge">{{ data.ref.ref_no }}</span></div>
 
 {% if data.pending %}
-<div class="flash">This REF is already waiting for the owner's decision.</div>
+<div class="flash">This REF is already waiting for approval.</div>
 <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 {% elif not data.lines %}
-<div class="flash success">Every item on this REF is already ordered or dropped.</div>
+<div class="flash success">Every item on this REF is already ordered.</div>
 <a class="btn ghost" href="{{ url_for('purchasing.ref_detail', ref_id=data.ref.id) }}">Back</a>
 {% else %}
 <form method="post" class="card" data-split>
@@ -25,80 +25,71 @@
 {% endif %}
 {% if data.masked %}<div class="note">Supplier names are hidden until the PO is created.</div>{% endif %}
 
+<div class="grid">
+  {{ m.field('Due date', 'expected_date', 'date',
+             value=f.get('expected_date', data.suggested_expected or ''),
+             help='today + supplier lead time; used on every PO' if data.suggested_expected
+                  else 'agreed prices have no lead time; you can leave this empty') }}
+</div>
+
 {% for l in data.lines %}
+{% set selectable = l.options|rejectattr('expired')|list %}
+{% set pick = l.options|selectattr('key', 'equalto', l.default)|first %}
 <section class="item-card" data-item-row>
-  <header class="item-card-head">
-    <h3>{{ l.item_name }} <small class="muted">{{ l.item_code }}</small></h3>
-    <dl class="item-stats">
-      <div><dt>Requested</dt><dd>{{ l.qty_requested }}</dd></div>
-      {% if l.on_po %}<div><dt>Ordered</dt><dd>{{ l.on_po }}</dd></div>{% endif %}
-      {% if l.qty_dropped %}<div><dt>Dropped</dt><dd>{{ l.qty_dropped }}</dd></div>{% endif %}
-      <div class="stat-need"><dt>Still needed</dt><dd>{{ l.open }}</dd></div>
-    </dl>
-  </header>
-
-  <div class="offers" role="radiogroup" aria-label="Offers for {{ l.item_name }}">
-    {% if l.options %}
-    <div class="offers-head" aria-hidden="true">
-      <span></span><span>Supplier</span><span class="num">Unit price</span><span class="num">Above lowest</span>
-      <span class="num">Can supply</span><span class="num">Lead time</span><span>Valid until</span><span class="num">Amount</span>
+  <details class="item-pick"{% if not selectable %} open{% endif %}>
+    <summary class="item-card-head">
+      <span class="item-name">{{ l.item_name }} <small class="muted">{{ l.item_code }}</small></span>
+      <span class="item-summary">
+        <span>Still needed <strong>{{ l.open }}</strong></span>
+        <span>Selected <strong data-selected>{% if pick %}{{ pick.supplier_name }}{% else %}No offer{% endif %}</strong></span>
+        <span class="num" data-subtotal>{% if l.subtotal is not none %}{{ l.subtotal|money }}{% else %}&ndash;{% endif %}</span>
+      </span>
+    </summary>
+    <div class="item-body">
+      <dl class="item-stats">
+        <div><dt>Requested</dt><dd>{{ l.qty_requested }}</dd></div>
+        {% if l.on_po %}<div><dt>Ordered</dt><dd>{{ l.on_po }}</dd></div>{% endif %}
+        <div class="stat-need"><dt>Still needed</dt><dd>{{ l.open }}</dd></div>
+      </dl>
+      <div class="offers" role="radiogroup" aria-label="Offers for {{ l.item_name }}">
+        {% if l.options %}
+        <div class="offers-head" aria-hidden="true">
+          <span></span><span>Supplier</span><span class="num">Unit price</span><span class="num">Above lowest</span>
+          <span class="num">Can supply</span><span class="num">Lead time</span><span>Valid until</span><span class="num">Amount</span>
+        </div>
+        {% endif %}
+        {% for o in l.options %}
+        <label class="offer {{ 'is-expired' if o.expired }}">
+          <input type="radio" name="choice_{{ l.ref_item_id }}" value="{{ o.key }}"
+                 data-supplier-id="{{ o.supplier_id }}" data-supplier="{{ o.supplier_name }}"
+                 data-basis="{{ o.kind }}" data-item="{{ l.item_name }}"
+                 data-price="{{ o.unit_price }}"
+                 data-qty="{{ o.max_qty if o.max_qty < l.open else l.open }}"
+                 {{ 'checked' if l.default == o.key and not o.expired }} {{ 'disabled' if o.expired }}>
+          <span class="offer-who"><strong>{{ o.supplier_name }}</strong><span class="chips">{{ m.offer_chips(o) }}</span></span>
+          <span class="num" data-label="Unit price"><strong>{{ o.unit_price|money }}</strong></span>
+          <span class="num" data-label="Above lowest">{% if o.above %}+{{ o.above|money }} <small>({{ o.above_pct }}%)</small>{% else %}&ndash;{% endif %}</span>
+          <span class="num" data-label="Can supply">{{ o.max_qty }}</span>
+          <span class="num" data-label="Lead time">{% if o.lead is not none %}{{ o.lead }} day{{ 's' if o.lead != 1 }}{% else %}&ndash;{% endif %}</span>
+          <span data-label="Valid until">{{ o.valid_until or '–' }}</span>
+          <span class="num" data-label="Amount"><strong>{{ o.total|money }}</strong></span>
+        </label>
+        {% endfor %}
+        {% if not selectable %}
+        <input type="hidden" name="choice_{{ l.ref_item_id }}" value="open">
+        <p class="offers-empty muted">{% if l.options %}No live offer. This item stays open.
+          {% else %}No supplier has quoted this item yet. It stays open.
+          <a href="{{ url_for('purchasing.rfq_new', ref_id=data.ref.id) }}">Ask more suppliers</a>{% endif %}</p>
+        {% endif %}
+        {% if l.unpriced %}
+        <p class="offers-empty muted">{{ l.unpriced|join(', ') }} replied without a price, so it cannot be ordered &mdash;
+          <a href="{{ url_for('purchasing.quotation_new', ref_id=data.ref.id) }}">record the quotation again</a>.</p>
+        {% endif %}
+      </div>
     </div>
-    {% endif %}
-    {% for o in l.options %}
-    <label class="offer {{ 'is-expired' if o.expired }}">
-      <input type="radio" name="choice_{{ l.ref_item_id }}" value="{{ o.key }}"
-             data-supplier-id="{{ o.supplier_id }}" data-supplier="{{ o.supplier_name }}"
-             data-basis="{{ o.kind }}" data-item="{{ l.item_name }}"
-             data-price="{{ o.unit_price }}"
-             data-qty="{{ o.max_qty if o.max_qty < l.open else l.open }}"
-             {{ 'checked' if l.default == o.key and not o.expired }} {{ 'disabled' if o.expired }}>
-      <span class="offer-who"><strong>{{ o.supplier_name }}</strong><span class="chips">{{ m.offer_chips(o) }}</span></span>
-      <span class="num" data-label="Unit price"><strong>{{ o.unit_price|money }}</strong></span>
-      <span class="num" data-label="Above lowest">{% if o.above %}+{{ o.above|money }} <small>({{ o.above_pct }}%)</small>{% else %}&ndash;{% endif %}</span>
-      <span class="num" data-label="Can supply">{{ o.max_qty }}</span>
-      <span class="num" data-label="Lead time">{% if o.lead is not none %}{{ o.lead }} day{{ 's' if o.lead != 1 }}{% else %}&ndash;{% endif %}</span>
-      <span data-label="Valid until">{{ o.valid_until or '–' }}</span>
-      <span class="num" data-label="Amount"><strong>{{ o.total|money }}</strong></span>
-    </label>
-    {% else %}
-    <p class="offers-empty muted">No supplier has quoted this item yet.
-      <a href="{{ url_for('purchasing.rfq_new', ref_id=data.ref.id) }}">Ask more suppliers</a></p>
-    {% endfor %}
-    {% if l.unpriced %}
-    <p class="offers-empty muted">{{ l.unpriced|join(', ') }} replied without a price, so it cannot be ordered &mdash;
-      <a href="{{ url_for('purchasing.quotation_new', ref_id=data.ref.id) }}">record the quotation again</a>.</p>
-    {% endif %}
-    <label class="offer offer-open">
-      <input type="radio" name="choice_{{ l.ref_item_id }}" value="open" data-supplier-id=""
-             data-supplier="Keep open" data-basis="" data-item="{{ l.item_name }}"
-             {{ 'checked' if l.default == 'open' }}>
-      <span class="offer-who"><strong>Keep open</strong></span>
-    </label>
-  </div>
-
-  <footer class="item-card-foot">
-    <span class="foot-label">Selected</span>
-    <strong data-selected>&ndash;</strong>
-    <span class="foot-calc" data-calc></span>
-    <span class="foot-total">Subtotal <strong class="subtotal" data-subtotal>{% if l.subtotal is not none %}{{ l.subtotal|money }}{% else %}&ndash;{% endif %}</strong></span>
-  </footer>
+  </details>
 </section>
 {% endfor %}
-
-<div class="card" id="split-preview">
-<h2 style="margin-top:0">What sending this does</h2>
-<ul id="split-list">
-{% for g in data.groups %}
-<li><strong>{{ g.supplier_name }}</strong> &mdash; {{ g.lines|length }} item{{ 's' if g.lines|length != 1 }} &middot; {{ g.total|money }}
-  <div class="muted">{% for i in g.lines %}{{ i.name }} &times; {{ i.qty }}{{ ', ' if not loop.last }}{% endfor %}</div></li>
-{% else %}
-<li class="muted">No supplier chosen yet.</li>
-{% endfor %}
-</ul>
-<p><strong id="split-count">{{ data.groups|length }}</strong> supplier(s) &rarr;
-  <strong id="split-pos">{{ data.groups|length }}</strong> purchase order(s) after approval.
-  <span class="muted" id="split-open"></span></p>
-</div>
 
 <div class="actions">
   <button type="submit" class="btn primary">Create PO</button>
@@ -110,12 +101,11 @@
 {% if data.done %}
 <h2>Already covered</h2>
 <div class="table-wrap"><table class="data">
-<thead><tr><th>Item</th><th class="num">Requested</th><th>Ordered on</th><th class="num">Dropped</th></tr></thead>
+<thead><tr><th>Item</th><th class="num">Requested</th><th>Ordered on</th></tr></thead>
 <tbody>
 {% for l in data.done %}
 <tr><td>{{ l.item_name }}</td><td class="num">{{ l.qty_requested }}</td>
-<td>{{ l.po_nos|join(', ') if l.po_nos else '–' }}</td>
-<td class="num">{% if l.qty_dropped %}{{ l.qty_dropped }} <small class="muted">{{ l.dropped_reason }}</small>{% else %}–{% endif %}</td></tr>
+<td>{{ l.po_nos|join(', ') if l.po_nos else '–' }}</td></tr>
 {% endfor %}
 </tbody>
 </table></div>
@@ -126,89 +116,31 @@
 (function () {
   var form = document.querySelector("form[data-split]");
   if (!form) { return; }
-  var list = document.getElementById("split-list");
-  var count = document.getElementById("split-count");
-  var pos = document.getElementById("split-pos");
-  var openNote = document.getElementById("split-open");
   function money(n) {
     return n.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   }
-  function textLine(text, className) {
-    var li = document.createElement("li");
-    if (className) { li.className = className; }
-    li.textContent = text;
-    return li;
-  }
-  function applyOption(row, radio) {
+  function applyOption(radio) {
     radio.checked = true;
   }
   function refresh() {
-    var groups = {}, order = [], open = 0;
     form.querySelectorAll("[data-item-row]").forEach(function (row) {
       var checked = row.querySelector("input[type=radio]:checked");
       var cell = row.querySelector("[data-subtotal]");
       var who = row.querySelector("[data-selected]");
-      var calc = row.querySelector("[data-calc]");
       if (!checked || checked.value === "open") {
-        open += 1;
         if (cell) { cell.textContent = "\u2013"; }
-        if (who) { who.textContent = "Keep open"; }
-        if (calc) { calc.textContent = ""; }
+        if (who) { who.textContent = "No offer"; }
         return;
       }
-      // The quantity is the REF's: everything still needed, or what the supplier can cover.
       var orderQty = parseInt(checked.getAttribute("data-qty"), 10) || 0;
       var price = parseFloat(checked.getAttribute("data-price")) || 0;
-      var amount = orderQty * price;
-      if (cell) { cell.textContent = money(amount); }
+      if (cell) { cell.textContent = money(orderQty * price); }
       if (who) { who.textContent = checked.getAttribute("data-supplier"); }
-      if (calc) { calc.textContent = orderQty + " \u00d7 " + money(price); }
-      var key = checked.getAttribute("data-supplier-id");
-      var basis = checked.getAttribute("data-basis");
-      if (!groups[key]) {
-        groups[key] = {name: checked.getAttribute("data-supplier"), kinds: [], items: [], total: 0};
-        order.push(key);
-      }
-      if (groups[key].kinds.indexOf(basis) < 0) {
-        groups[key].kinds.push(basis);
-      }
-      groups[key].items.push(checked.getAttribute("data-item") + " \u00d7 " + orderQty);
-      groups[key].total += amount;
     });
-    list.innerHTML = "";
-    if (!order.length) {
-      list.appendChild(textLine("No supplier chosen yet.", "muted"));
-    }
-    order.forEach(function (key) {
-      var g = groups[key];
-      var base = g.name.replace(" (agreed price)", "");
-      var label = g.kinds.length > 1 ? base + " (quotation + agreed price)"
-        : g.kinds[0] === "agreed_price" ? base + " (agreed price)" : base;
-      var li = document.createElement("li");
-      var strong = document.createElement("strong");
-      strong.textContent = label;
-      li.appendChild(strong);
-      li.appendChild(document.createTextNode(" \u2014 " + g.items.length + " item" +
-        (g.items.length === 1 ? "" : "s") + " \u00b7 " + money(g.total)));
-      var detail = document.createElement("div");
-      detail.className = "muted";
-      detail.textContent = g.items.join(", ");
-      li.appendChild(detail);
-      list.appendChild(li);
-    });
-    count.textContent = String(order.length);
-    pos.textContent = String(order.length);
-    openNote.textContent = open ? " " + open + " item" + (open === 1 ? "" : "s") + " stay open." : "";
   }
   form.addEventListener("change", function (event) {
-    var target = event.target;
-    if (target.matches("input[type=radio]")) {
-      var row = target.closest("[data-item-row]");
-      if (row) { applyOption(row, target); }
-    }
-    refresh();
+    if (event.target.matches("input[type=radio]")) { refresh(); }
   });
-  form.addEventListener("input", refresh);
   var bar = form.querySelector("[data-bulk-bar]");
   if (bar) {
     bar.addEventListener("click", function (event) {
@@ -220,24 +152,20 @@
           var offers = Array.prototype.filter.call(
             row.querySelectorAll("input[type=radio]"),
             function (r) { return !r.disabled && r.value !== "open"; });
-          if (!offers.length) {
-            var open = row.querySelector('input[type=radio][value="open"]');
-            if (open) { applyOption(row, open); }
-            return;
-          }
+          if (!offers.length) { return; }
           var pick = offers[0];
           offers.forEach(function (r) {
             if (parseFloat(r.getAttribute("data-price")) < parseFloat(pick.getAttribute("data-price"))) {
               pick = r;
             }
           });
-          applyOption(row, pick);
+          applyOption(pick);
         });
       } else if (btn.hasAttribute("data-bulk-supplier")) {
         var sid = btn.getAttribute("data-bulk-supplier");
         rows.forEach(function (row) {
           var radio = row.querySelector('input[type=radio][data-supplier-id="' + sid + '"]');
-          if (radio && !radio.disabled) { applyOption(row, radio); }
+          if (radio && !radio.disabled) { applyOption(radio); }
         });
       }
       refresh();

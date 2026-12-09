@@ -15,7 +15,7 @@
   <div><dt>Date</dt><dd>{{ (po.po_date|string)[:10] }}</dd></div>
   <div><dt>Supplier</dt><dd>{{ po.supplier_name }}{% if po.supplier_email %} &mdash; {{ po.supplier_email }}{% endif %}</dd></div>
   <div><dt>REF no.</dt><dd><a href="{{ url_for('purchasing.ref_detail', ref_id=po.ref_id) }}">{{ po.ref_no }}</a></dd></div>
-  <div><dt>Expected date</dt><dd>{{ (po.expected_date|string)[:10] if po.expected_date else '–' }}</dd></div>
+  <div><dt>Due date</dt><dd>{{ (po.expected_date|string)[:10] if po.expected_date else '–' }}</dd></div>
   <div><dt>Approved by</dt><dd>{{ po.approved_by_name }}</dd></div>
   <div><dt>Total</dt><dd>{{ po.total_amount|money }}</dd></div>
 </dl>
@@ -32,13 +32,13 @@
 <div class="actions">
   {% if po.status == 'draft' and current_role == 'warehouse_manager' %}
   <form method="post">
-    <button type="submit" name="action" value="mark_sent" class="btn primary">Sign &amp; mark as sent</button>
+    <button type="submit" name="action" value="mark_sent" class="btn primary">Sign &amp; send PO</button>
   </form>
   {% endif %}
-  {% if po.status == 'draft' and current_role in ['warehouse_manager', 'owner'] %}
+  {% if po.status == 'draft' and current_role == 'owner' %}
   <a class="btn secondary" href="{{ url_for('purchasing.po_edit', po_id=po.id) }}">Edit PO</a>
   {% endif %}
-  {% if current_role in ['warehouse_manager', 'owner'] and po.status in ['draft', 'sent'] %}
+  {% if current_role == 'owner' and po.status in ['draft', 'sent'] %}
   <a class="btn danger" href="{{ url_for('purchasing.po_cancel', po_id=po.id) }}">Cancel PO</a>
   {% endif %}
   {% if current_role in ['warehouse_manager', 'warehouse_staff'] and po.status in ['sent', 'partially_received'] %}

@@ -43,7 +43,11 @@ def _text(value, length=None):
 
 
 def _date(value):
-    return _text(value, 10)
+    """A date, or a date and time when the record carries one (a transfer was released at 17:27)."""
+    text = _text(value)
+    if len(text) >= 16 and text[10] in (" ", "T"):
+        return text[:16].replace("T", " ")
+    return text[:10]
 
 
 def _status_label(doc_type, status):
@@ -149,13 +153,15 @@ def lifecycle(doc_type, doc_id):
 def _document(doc_type, title, doc_no, status, date, party_from, party_to,
               meta, items, user, doc_id, show_prices=False, total=None, notes=None,
               show_amounts=True, prepared=None, qty_columns=None, qty_totals=None,
-              system_note=None, fingerprint=None, extra=None):
+              fingerprint=None, extra=None):
     # fingerprint: what the signature covers when it must be narrower than what is printed. An RFQ copy
     # shows one supplier's quoted prices, which change when the reply is edited; the signature covers only
-    # what was asked (items and quantities), so it never looks "changed after signing".
+    # what was asked (items and quantities), so it never looks "changed after signing". A layout change
+    # (an address line, a renamed party label) does not alter what was agreed either.
     fp = fingerprint or {}
-    doc_hash = signing.content_hash(doc_type, doc_no, party_from, fp.get("to", party_to),
-                                    fp.get("items", items), fp.get("total", total))
+    doc_hash = signing.content_hash(doc_type, doc_no, fp.get("from", party_from),
+                                    fp.get("to", party_to), fp.get("items", items),
+                                    fp.get("total", total))
     doc = {
         "doc_type": doc_type,
         "title": title,
@@ -171,7 +177,6 @@ def _document(doc_type, title, doc_no, status, date, party_from, party_to,
         "total": total,
         "qty_columns": qty_columns,
         "qty_totals": qty_totals,
-        "system_note": system_note,
         "notes": [n for n in (notes or []) if n],
         # people who prepared the record: shown as plain text, they do not sign
         "prepared": [(label, name) for label, name in (prepared or []) if name],
@@ -201,6 +206,41 @@ def _line_note(*parts):
 def _location(location_id):
     row = _b().one("SELECT code, name FROM locations WHERE id = :i", i=location_id)
     return ("%s — %s" % (row["code"], row["name"])) if row else "–"
+
+
+# What the supplier's quotation says about VAT. Standard VAT is 12%; PEZA/ecozone sales and
+# exports are zero-rated, and some goods are VAT-exempt. The buyer sets only the price basis:
+# whether those prices already include VAT, so the quoted amount can be split either way.
+VAT_MODES = {
+    "standard": "12%",
+    "zero_rated": "0% (zero-rated)",
+    "exempt": "Exempt",
+    "export": "0% (export)",
+}
+VAT_RATES = {"standard": Decimal("12"), "zero_rated": Decimal("0"),
+             "exempt": Decimal("0"), "export": Decimal("0")}
+PRICE_BASIS_LABELS = {"exclusive": "VAT-exclusive", "inclusive": "VAT-inclusive"}
+
+
+def _tax_info(vat_mode, price_basis, subtotal):
+    """The quotation's VAT treatment and the price basis, split out when prices are known.
+
+    A supplier copy without a reply has no VAT treatment yet, so it says "To be stated"."""
+    mode = vat_mode if vat_mode in VAT_MODES else None
+    rate = VAT_RATES[mode] if mode else Decimal("0")
+    basis = price_basis if price_basis in PRICE_BASIS_LABELS else "exclusive"
+    out = {"vat_mode": mode, "vat_label": VAT_MODES[mode] if mode else "To be stated", "rate": rate,
+           "price_basis": basis, "basis_label": PRICE_BASIS_LABELS[basis],
+           "subtotal": None, "vat": None, "total": None}
+    if subtotal is not None and mode is not None:
+        if basis == "inclusive":
+            net = (subtotal * 100 / (100 + rate)).quantize(Decimal("0.01"))
+            vat = (subtotal - net).quantize(Decimal("0.01"))
+            out.update(subtotal=str(net), vat=str(vat), total=str(subtotal))
+        else:
+            vat = (subtotal * rate / 100).quantize(Decimal("0.01"))
+            out.update(subtotal=str(subtotal), vat=str(vat), total=str(subtotal + vat))
+    return out
 
 
 # ---------------------------------------------------------------------
@@ -240,8 +280,23 @@ def _load_ref(doc_id, user):
         items, user, doc_id, notes=[head.get("remarks")])
 
 
+def _known(*values):
+    """Item facts that are actually filled in (the seed uses N/A for a missing model)."""
+    return [str(v) for v in values if v not in (None, "") and str(v).strip().upper() != "N/A"]
+
+
+def _part_no(line):
+    model = _known(line.get("model"))
+    return model[0] if model else line["item_code"]
+
+
+def _party_lines(*lines):
+    """Party value for the page and the PDF: one line per non-empty value."""
+    return [str(x) for x in lines if x]
+
+
 def _load_rfq(doc_id, user, supplier_id=None):
-    """The RFQ laid out like the PO: items, unit price, amount, total.
+    """The RFQ as a quotation request: items with their brand/size/part no., unit price and amount.
 
     With supplier_id the copy is addressed to that one supplier, does not name the others (suppliers
     should not see who else is quoting) and shows the prices that supplier quoted. Without it, it is the
@@ -250,42 +305,54 @@ def _load_rfq(doc_id, user, supplier_id=None):
     if rq is None:
         return None
     chosen = next((s for s in rq["suppliers"] if supplier_id and s["supplier_id"] == supplier_id), None)
+    if supplier_id is not None and chosen is None:
+        return None
     quote = pur.rfq_supplier_quote(doc_id, chosen["supplier_id"]) if chosen and chosen["quotation_id"] else None
-    items, asked, total = [], [], None
+    items, asked = [], []
     for l in rq["items"]:
+        info = " · ".join(_known(l.get("brand"), l.get("size"), l.get("model")))
         line = {"code": l["item_code"], "name": l["item_name"], "qty": l["qty_requested"],
-                "price": None, "amount": None, "note": ""}
+                "price": None, "amount": None, "note": info}
         asked.append({"code": l["item_code"], "qty": l["qty_requested"]})      # what the signature covers
         if quote is not None:
             q = quote.get(l["item_id"])
             if q is None:
-                line["note"] = "Not offered"
+                line["note"] = "Not offered" + (" · " + info if info else "")
             else:
                 taken = min(q["qty_offered"], l["qty_requested"])
                 line["price"] = q["unit_price"]
                 line["amount"] = str(pur._amount(taken, q["unit_price"]).quantize(Decimal("0.01")))
                 if q["qty_offered"] < l["qty_requested"]:
-                    line["note"] = "Offers %d of %d" % (q["qty_offered"], l["qty_requested"])
+                    line["note"] = "Offers %d of %d" % (q["qty_offered"], l["qty_requested"]) + (
+                        " · " + info if info else "")
         items.append(line)
+    subtotal = None
     if quote is not None:
-        total = str(sum((Decimal(l["amount"]) for l in items if l["amount"] is not None), Decimal("0")).quantize(Decimal("0.01")))
+        subtotal = sum((Decimal(l["amount"]) for l in items if l["amount"] is not None),
+                       Decimal("0")).quantize(Decimal("0.01"))
+    tax = _tax_info(chosen.get("quotation_vat_mode") if chosen else None, rq.get("price_basis"), subtotal)
     deadline = _date(rq["reply_deadline"])
     if chosen:
-        contact = " · ".join(x for x in (chosen.get("contact_person"), chosen.get("email")) if x)
-        party_to = ("To", chosen["supplier_name"] + ("  (Attn: %s)" % contact if contact else ""))
+        contact = " · ".join(x for x in (chosen.get("contact_person"), chosen.get("phone")) if x)
+        party_to = ("To", _party_lines(
+            chosen["supplier_name"] + ("  (Attn: %s)" % contact if contact else ""),
+            chosen.get("address"), chosen.get("email")))
         recipients = []
     else:
         party_to = ("To", "Invited suppliers")
         recipients = [("Sent to", ", ".join(s["supplier_name"] for s in rq["suppliers"]) or "–")]
+    party_from = ("From", _party_lines(
+        "Warehouse %s — %s" % (rq["warehouse"], rq["warehouse_name"]), rq.get("warehouse_address")))
     meta = ([("Reply by", deadline)] if deadline else []) + recipients
     return _document(
         "RFQ", TITLES["RFQ"], rq["rfq_no"], None, rq.get("sent_at") or rq.get("created_at"),
-        ("From", "Warehouse %s — %s" % (rq["warehouse"], rq["warehouse_name"])),
-        party_to, meta, items, user, doc_id, show_prices=True, total=total,
+        party_from, party_to, meta, items, user, doc_id, show_prices=True, total=None,
         notes=[rq.get("terms")],
-        fingerprint={"to": ("To", "Suppliers"), "items": asked, "total": None},
+        fingerprint={"from": ("From", "Warehouse %s — %s" % (rq["warehouse"], rq["warehouse_name"])),
+                     "to": ("To", "Suppliers"), "items": asked, "total": None},
         extra={"ref_id": rq["ref_id"], "supplier_id": chosen["supplier_id"] if chosen else None,
-               "supplier_name": chosen["supplier_name"] if chosen else None})
+               "supplier_name": chosen["supplier_name"] if chosen else None,
+               "tax": tax})
 
 
 def _load_po(doc_id, user):
@@ -293,19 +360,36 @@ def _load_po(doc_id, user):
     if po is None:
         return None
     items = [{"code": l["item_code"], "name": l["item_name"], "qty": l["qty_ordered"],
-              "price": l["unit_price"], "amount": l["amount"],
-              "note": "%s received" % l["qty_received"] if l["qty_received"] else ""}
+              "size": (_known(l.get("size")) or ["–"])[0],
+              "brand": (_known(l.get("brand")) or ["–"])[0],
+              "part": _part_no(l),
+              "price": l["unit_price"], "amount": l["amount"]}
              for l in po["lines"]]
+    contact = " · ".join(x for x in (po.get("supplier_contact"), po.get("supplier_phone")) if x)
+    party_from = ("Ship from", _party_lines(
+        po["supplier_name"] + ("  (Attn: %s)" % contact if contact else ""), po.get("supplier_address")))
+    party_to = ("Ship to", _party_lines(
+        "%s — %s" % (po["warehouse_code"], po["warehouse_name"]), po.get("warehouse_address")))
     return _document(
         "PO", TITLES["PO"], po["po_no"], po["status"], po["po_date"],
-        ("Supplier", po["supplier_name"]),
-        ("Deliver to", _location(po["warehouse_id"])),
+        party_from, party_to,
         [("REF no.", po["ref_no"]),
-         ("Expected date", _date(po["expected_date"]) or "–"),
-         ("Terms", po.get("terms") or "–"),
-         ("Approved by", po["approved_by_name"])],
+         ("Due date", _date(po["expected_date"]) or "–"),
+         ("Terms", po.get("terms") or "–")],
         items, user, doc_id, show_prices=True, total=po["total_amount"],
-        notes=[po.get("remarks")])
+        notes=[po.get("remarks")],
+        fingerprint={"from": ("Supplier", po["supplier_name"]),
+                     "to": ("Deliver to", "%s — %s" % (po["warehouse_code"], po["warehouse_name"]))},
+        extra={"date_label": "Date issued", "total_label": "Total PO amount",
+               "columns": [
+                   {"label": "Qty", "key": "qty", "num": True, "width": 13},
+                   {"label": "Item", "key": "name", "name": True},
+                   {"label": "Size", "key": "size", "width": 22},
+                   {"label": "Brand", "key": "brand", "width": 19},
+                   {"label": "Part no.", "key": "part", "width": 19},
+                   {"label": "Unit cost", "key": "price", "num": True, "money": True, "width": 22},
+                   {"label": "Amount", "key": "amount", "num": True, "money": True, "width": 23},
+               ]})
 
 
 def _load_ts(doc_id, user):
@@ -384,8 +468,7 @@ def _load_ar(doc_id, user):
         items, user, doc_id,
         qty_columns=[("requested", "Requested"), ("received", "Received")],
         qty_totals=_qty_totals(items, ["requested", "received", "diff"]),
-        notes=[ar.get("remarks")],
-        system_note="Generated automatically when the shop confirms delivery.")
+        notes=[ar.get("remarks")])
 
 
 def draft_ar(ts_id, user):
@@ -408,8 +491,7 @@ def draft_ar(ts_id, user):
         [("TS no.", ts["ts_no"]), ("Variance", "–")],
         items, user, 0,
         qty_columns=[("requested", "Requested"), ("received", "Received")],
-        qty_totals=_qty_totals(items, ["requested", "received", "diff"]),
-        system_note="Generated automatically when the shop confirms delivery.")
+        qty_totals=_qty_totals(items, ["requested", "received", "diff"]))
 
 
 def _load_rm(doc_id, user):

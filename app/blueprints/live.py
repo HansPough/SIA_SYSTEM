@@ -17,15 +17,17 @@ def state():
     user = current_user()
     try:
         counts = nav_ops.counts(user)
+        extras = nav_ops.ongoing(user)
     except Exception:
         # Do not blank the bells because one query failed: the browser keeps what it has.
         return jsonify({"ok": False, "error": "unavailable"}), 503
-    total = sum(int(n or 0) for n in counts.values())
+    attention = live.attention(user["role"], counts, url_for, extras, nav_ops.BELL_WORDS)
+    total = sum(int(row["n"] or 0) for row in attention)
     return jsonify({
         "ok": True,
         "rev": "%d:%d" % (live.revision(), total),
         "total": total,
-        "attention": live.attention(user["role"], counts, url_for),
+        "attention": attention,
         "groups": live.groups(user["role"], counts, url_for),
         "time": dt.datetime.now().strftime("%H:%M"),
     })

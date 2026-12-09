@@ -17,7 +17,7 @@ def _page():
 
 
 @bp.route("/deliveries")
-@roles_required("shop_manager")
+@roles_required("shop_manager", "shop_staff")
 def delivery_list():
     user = current_user()
     res = dop.list_incoming(user["location_id"] or 0, request.args.get("status", ""),
@@ -33,7 +33,7 @@ def variance_list():
 
 
 @bp.route("/deliveries/<int:ts_id>/receive", methods=["GET", "POST"])
-@roles_required("shop_manager")
+@roles_required("shop_manager", "shop_staff")
 def delivery_receive(ts_id):
     user = current_user()
     ts = dop.receive_form(ts_id, user)

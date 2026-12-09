@@ -45,7 +45,10 @@ REQUIRED_COLUMNS = {
     "purchase_approvals": ["batch_id"],                                                  # migration 012
     "replenishment_items": ["qty_dropped", "dropped_reason"],                            # migration 012
     "quotation_items": ["superseded_at"],                                                # migration 018
-    "purchase_approval_items": ["approval_id", "replenishment_item_id", "item_id", "qty", "unit_price"],
+    "rfqs": ["vat_mode", "price_basis"],                                                 # migrations 024, 025
+    "quotations": ["vat_mode"],                                                          # migration 026
+    "purchase_approval_items": ["approval_id", "replenishment_item_id", "item_id", "qty", "unit_price",
+                                "quotation_id", "lead_time_days"],
 }
 
 
@@ -58,6 +61,8 @@ EXPECTED_TYPES = {
     ("users", "signature_data"): "TEXT",
     ("transfer_slips", "driver_paper_reason"): "VARCHAR",
     ("purchase_approvals", "batch_id"): "INTEGER",
+    ("purchase_approval_items", "quotation_id"): "INTEGER",
+    ("purchase_approval_items", "lead_time_days"): "INTEGER",
     ("replenishment_items", "qty_dropped"): "INTEGER",
 }
 
