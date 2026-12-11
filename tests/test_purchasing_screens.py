@@ -342,6 +342,18 @@ class AlertTests(Base):
 
 
 class RfqQuotationTests(Base):
+    def test_reply_deadline_cannot_be_before_today(self):
+        self.make_ref()
+        ref_id = self.ref_id()
+        self.login("whmgr")
+        past = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+        r = self.c.post("/purchasing/ref/%d/rfq/new" % ref_id,
+                        data={"supplier_ids[]": [str(SUP_A)], "reply_deadline": past, "terms": ""})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("cannot be in the past", " ".join(self.flashes(r)))
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM rfqs")["n"], 0)
+
+
     def test_rfq_goes_to_chosen_suppliers_once(self):
         self.make_ref()
         ref_id = self.ref_id()
@@ -2016,12 +2028,24 @@ class ApprovalTests(Base):
         ref_id = self.full_quote_ref()
         self.compare_quote(ref_id, pending=True)
         self.login("owner")
+        due = (dt.date.today() + dt.timedelta(days=7)).isoformat()   # the quote's 7-day lead
         r = self.c.post("/purchasing/approvals/%d" % self.approval_id(),
                         data={"decision": "approve", "remarks": "ok",
-                              "expected_date": "2026-12-15", "terms": "30 days, delivered to warehouse"})
+                              "expected_date": due, "terms": "30 days, delivered to warehouse"})
         self.assertEqual(r.status_code, 302)
         po = self.be.one("SELECT * FROM purchase_orders")
-        self.assertEqual((po["expected_date"], po["terms"]), ("2026-12-15", "30 days, delivered to warehouse"))
+        self.assertEqual((po["expected_date"], po["terms"]), (due, "30 days, delivered to warehouse"))
+
+    def test_due_date_must_cover_the_longest_lead_time(self):
+        ref_id = self.full_quote_ref()
+        self.compare_quote(ref_id, pending=True)
+        self.login("owner")
+        too_early = (dt.date.today() + dt.timedelta(days=6)).isoformat()   # quote lead is 7 days
+        r = self.c.post("/purchasing/approvals/%d" % self.approval_id(),
+                        data={"decision": "approve", "remarks": "ok", "expected_date": too_early})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("cannot be earlier", " ".join(self.flashes(r)))
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM purchase_orders")["n"], 0)
 
     def test_expired_quotation_cannot_be_chosen(self):
         self.make_ref()

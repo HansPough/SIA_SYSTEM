@@ -149,6 +149,7 @@ def create_app():
             "dev_login": app.config.get("DEV_LOGIN", False),
             "company": app.config.get("COMPANY_NAME", "3T Tire Supply"),
             "my_user": {"id": session.get("user_id"), "name": session.get("user_name")},
+            "today": datetime.date.today().isoformat(),
         }
 
     from .alert_snooze import SNOOZE_CHOICES

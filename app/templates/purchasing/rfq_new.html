@@ -9,7 +9,7 @@
   {{ m.field('RFQ no.', 'rfq_no', 'text', value=next_no, readonly=True) }}
   {{ m.field('REF no.', 'ref_no', 'text', value=data.ref.ref_no, readonly=True) }}
   {{ m.field('Warehouse', 'warehouse', 'text', value=data.warehouse, readonly=True) }}
-  {{ m.field('Reply deadline', 'reply_deadline', 'date', value=f.get('reply_deadline', '')) }}
+  {{ m.field('Reply deadline', 'reply_deadline', 'date', value=f.get('reply_deadline', ''), min=today) }}
   <div class="field span-1"><label for="price_basis">Prices</label>
     <select id="price_basis" name="price_basis">
       <option value="exclusive" {{ 'selected' if f.get('price_basis', 'exclusive') == 'exclusive' }}>VAT-exclusive</option>

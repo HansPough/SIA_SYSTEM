@@ -1,4 +1,5 @@
 # Delivery: the shop receives the delivery (incoming deliveries, AR)
+import datetime as dt
 from flask import render_template, request, redirect, url_for, flash
 from ...roles import roles_required
 from ... import delivery_ops as dop
@@ -68,5 +69,6 @@ def delivery_receive(ts_id):
             flash(msg, "success")
             return redirect(url_for("delivery.transfer_detail", ts_id=ts_id))
     return render_template("delivery/delivery_receive.html", ts=ts, f=request.form,
+                           today=dt.date.today().isoformat(),
                            counted_ids=request.form.getlist("counted[]"),
                            ar_doc=docs.draft_ar(ts_id, user))

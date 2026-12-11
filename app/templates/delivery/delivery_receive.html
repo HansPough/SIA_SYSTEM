@@ -13,7 +13,7 @@
 
 <form method="post" class="card">
 <div class="grid">
-  {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True) }}
+  {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True, min=today) }}
 </div>
 
 <h2>Count the items</h2>

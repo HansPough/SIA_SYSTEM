@@ -551,6 +551,11 @@ def receive_delivery(user, ts_id, received_date, remarks, pairs, counted=None):
     if ts["status"] != "in_transit":
         raise InventoryError("This TS is %s, so it cannot be received." % ts["status"].replace("_", " "))
     d = _date(received_date, "Date received") or _today()
+    today = _today()
+    if d < today:
+        raise InventoryError("The received date cannot be before today.")
+    if d > today:
+        raise InventoryError("The received date cannot be in the future.")
     remarks = (remarks or "").strip()
     if len(remarks) > 500:
         raise InventoryError("Remarks can be at most 500 characters.")
@@ -793,6 +798,11 @@ def receive_goods(user, po_id, supplier_dr_no, received_date, remarks, pairs,
             if used:
                 raise InventoryError("%s %s from this supplier was already recorded on %s." % (label, value, used["rm_no"]))
     d = _date(received_date, "Date received") or _today()
+    today = _today()
+    if d < today:
+        raise InventoryError("The received date cannot be before today.")
+    if d > today:
+        raise InventoryError("The received date cannot be in the future.")
     remarks = (remarks or "").strip()
     if len(remarks) > 500:
         raise InventoryError("Remarks can be at most 500 characters.")

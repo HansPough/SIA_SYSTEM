@@ -16,7 +16,7 @@
   {{ m.field('Supplier DR no.', 'supplier_dr_no', 'text', value=f.get('supplier_dr_no', ''), required=True) }}
   {{ m.field('Supplier invoice no.', 'supplier_invoice_no', 'text', value=f.get('supplier_invoice_no', '')) }}
   {{ m.field('Delivered by', 'delivered_by', 'text', value=f.get('delivered_by', ''), help='driver or representative') }}
-  {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True) }}
+  {{ m.field('Date received', 'received_date', 'date', value=f.get('received_date', ''), required=True, min=today) }}
   {{ m.field('Received by', 'received_by', 'text', value=session.get('user_name', 'you'), readonly=True) }}
 </div>
 

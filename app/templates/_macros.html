@@ -1,4 +1,4 @@
-{% macro field(label, name, type='text', value='', readonly=False, required=False, options=None, col=1, help='', autocomplete='') -%}
+{% macro field(label, name, type='text', value='', readonly=False, required=False, options=None, col=1, help='', autocomplete='', min=None) -%}
 <div class="field span-{{ col }}">
   {% if type == 'checkbox' -%}
     <label class="check"><input type="checkbox" id="{{ name }}" name="{{ name }}" {% if value %}checked{% endif %}> {{ label }}{% if help %} <small>{{ help }}</small>{% endif %}</label>
@@ -16,7 +16,7 @@
     {%- elif type == 'sign' -%}
       <div class="sign-line"></div>
     {%- else -%}
-      <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ value }}" {% if readonly %}readonly{% endif %} {% if required %}required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}>
+      <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ value }}" {% if readonly %}readonly{% endif %} {% if required %}required{% endif %}{% if min %} min="{{ min }}"{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}>
     {%- endif %}
     {% if help and type != 'sign' %}<small>{{ help }}</small>{% endif %}
   {%- endif %}

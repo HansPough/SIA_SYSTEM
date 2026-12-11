@@ -140,7 +140,8 @@ class Base(unittest.TestCase):
         self.release()
         return tid
 
-    def receive_data(self, qty_a=None, qty_b=None, reason="", date="2026-11-03"):
+    def receive_data(self, qty_a=None, qty_b=None, reason="", date=None):
+        date = date or dt.date.today().isoformat()
         items = self.ts_items()
         expected = {i["item_id"]: i["qty_released"] for i in items}
         qty = dict(expected)
@@ -162,8 +163,8 @@ class Base(unittest.TestCase):
         self.login("shopmgr")
         return self.c.post("/delivery/deliveries/%d/receive" % tid, data=self.receive_data(**kw))
 
-    def receipt_data(self, a=(10, 10, 0, ""), b=(5, 5, 0, ""), dr="DR-1"):
-        return {"supplier_dr_no": dr, "received_date": "2026-11-03",
+    def receipt_data(self, a=(10, 10, 0, ""), b=(5, 5, 0, ""), dr="DR-1", date=None):
+        return {"supplier_dr_no": dr, "received_date": date or dt.date.today().isoformat(),
                 "po_item_id[]": ["1", "2"],
                 "qty_delivered[]": [str(a[0]), str(b[0])],
                 "qty_accepted[]": [str(a[1]), str(b[1])],
@@ -379,6 +380,13 @@ class ShopReceivingTests(Base):
         self.assertEqual(self.be.one("SELECT status FROM transfer_slips")["status"], "delivered")
         self.assertEqual(self.be.one("SELECT status FROM requisitions")["status"], "closed")
         self.assertEqual(self.be.one("SELECT qty_delivered FROM requisition_items WHERE item_id = 1")["qty_delivered"], 5)
+
+    def test_received_date_cannot_be_before_today(self):
+        self.chain()
+        r = self.receive(date="2020-01-01")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("cannot be before today", " ".join(self.flashes(r)))
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM acknowledgment_receipts")["n"], 0)
 
     def test_short_receipt_needs_a_reason_and_records_variance(self):
         self.chain()
@@ -607,6 +615,17 @@ class SupplierReceivingTests(Base):
         self.assertEqual(r.status_code, 302)
         row = self.be.one("SELECT * FROM goods_receipt_items WHERE po_item_id = 2")
         self.assertEqual((row["qty_accepted"], row["qty_rejected"]), (3, 1))
+
+    def test_received_date_cannot_be_before_today_or_in_the_future(self):
+        self.login("whstaff")
+        r = self.c.post("/delivery/receiving/1/check", data=self.receipt_data(date="2020-01-01"))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("cannot be before today", " ".join(self.flashes(r)))
+        future = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        r = self.c.post("/delivery/receiving/1/check", data=self.receipt_data(date=future))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("cannot be in the future", " ".join(self.flashes(r)))
+        self.assertEqual(self.be.one("SELECT COUNT(*) AS n FROM goods_receipts")["n"], 0)
 
     def test_receiving_validation(self):
         bad = [dict(a=(10, 9, 0, "")),                       # accepted != delivered

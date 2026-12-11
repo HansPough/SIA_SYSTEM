@@ -27,7 +27,7 @@
 
 <div class="grid">
   {{ m.field('Due date', 'expected_date', 'date',
-             value=f.get('expected_date', data.suggested_expected or '')) }}
+             value=f.get('expected_date', data.suggested_expected or ''), min=today) }}
 </div>
 
 {% for l in data.lines %}

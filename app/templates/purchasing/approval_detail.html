@@ -99,7 +99,7 @@
 <div class="card">
 <div class="grid">
   {{ m.field('Due date', 'expected_date', 'date',
-             value=f.get('expected_date', appr.suggested_expected or '')) }}
+             value=f.get('expected_date', appr.suggested_expected or ''), min=today) }}
   {{ m.field('Remarks', 'remarks', 'textarea', value=f.get('remarks', ''), col=2) }}
 </div>
 {{ m.signing_box() }}

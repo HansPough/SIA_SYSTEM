@@ -1,4 +1,5 @@
 # Delivery: receiving goods from the supplier (RM) and discrepancy reports
+import datetime as dt
 from flask import render_template, request, redirect, url_for, flash
 from ...roles import roles_required
 from ... import delivery_ops as dop
@@ -74,7 +75,7 @@ def receiving_check(po_id):
             flash(msg, "success")
             return redirect(url_for("delivery.receiving_detail", rm_id=rm_id))
     return render_template("delivery/receiving_check.html", po=po, f=request.form,
-                           next_no=inv.peek_doc_no("RM"))
+                           next_no=inv.peek_doc_no("RM"), today=dt.date.today().isoformat())
 
 
 @bp.route("/receiving/rm/<int:rm_id>")

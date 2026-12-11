@@ -1608,6 +1608,22 @@ def list_approvals(user, decision="", q="", page=1):
     return res
 
 
+def _lead_expected(lines):
+    """Earliest due date from the longest lead time on these PO lines, or None."""
+    best = None
+    for line in lines or []:
+        lead = line.get("lead_time_days")
+        if lead is None:
+            continue
+        try:
+            d = _today() + dt.timedelta(days=int(lead))
+        except (OverflowError, TypeError, ValueError):
+            continue
+        if best is None or d > best:
+            best = d
+    return best
+
+
 def _suggested_expected(rows):
     """The longest supplier lead time counted from today (the PO date).
 
@@ -1745,6 +1761,14 @@ def decide_approval(user, approval_id, decision, remarks, expected_date=None, te
     expected = _date(expected_date, "Due date")
     if expected and expected < _today():
         raise InventoryError("The due date cannot be in the past.")
+    lead_expected = _lead_expected(lines)
+    if lead_expected:
+        if expected is None:
+            expected = lead_expected
+        elif expected < lead_expected:
+            raise InventoryError(
+                "The due date cannot be earlier than %s (today + the longest supplier lead time)."
+                % lead_expected.isoformat())
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")
@@ -1895,6 +1919,17 @@ def update_po(user, po_id, expected_date, terms):
     expected = _date(expected_date, "Due date")
     if expected and expected < _today():
         raise InventoryError("The due date cannot be in the past.")
+    approval_lines = _b().all(
+        "SELECT lead_time_days FROM purchase_approval_items WHERE approval_id = :a",
+        a=po["approval_id"]) if po["approval_id"] else []
+    lead_expected = _lead_expected(approval_lines)
+    if lead_expected:
+        if expected is None:
+            expected = lead_expected
+        elif expected < lead_expected:
+            raise InventoryError(
+                "The due date cannot be earlier than %s (today + the longest supplier lead time)."
+                % lead_expected.isoformat())
     terms = (terms or "").strip()
     if len(terms) > 1000:
         raise InventoryError("Terms can be at most 1000 characters.")
