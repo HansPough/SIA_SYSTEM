@@ -2087,11 +2087,12 @@ class ApprovalTests(Base):
         self.approve()
         po = self.be.one("SELECT * FROM purchase_orders")
         self.login("owner")
+        due = (dt.date.today() + dt.timedelta(days=7)).isoformat()
         r = self.c.post("/purchasing/po/%d/edit" % po["id"], data={
-            "expected_date": "2026-12-20", "terms": "45 days"})
+            "expected_date": due, "terms": "45 days"})
         self.assertEqual(r.status_code, 302)
         po = self.be.one("SELECT * FROM purchase_orders WHERE id = :i", i=po["id"])
-        self.assertEqual((po["expected_date"], po["terms"]), ("2026-12-20", "45 days"))
+        self.assertEqual((po["expected_date"], po["terms"]), (due, "45 days"))
 
     def test_whstaff_can_view_po_but_not_send_it(self):
         ref_id = self.full_quote_ref()
